@@ -7,6 +7,14 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*service-account*.json
+credentials*.json
+
 node_modules
 dist
 dist-ssr

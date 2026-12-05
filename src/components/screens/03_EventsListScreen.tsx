@@ -20,7 +20,8 @@ import {
   XCircle,
   AlertTriangle, 
   X,
-  Sparkles
+  Sparkles,
+  FileSpreadsheet
 } from 'lucide-react';
 
 export const EventsListScreen: React.FC = () => {
@@ -248,6 +249,19 @@ export const EventsListScreen: React.FC = () => {
                             <span>View QR & Share</span>
                           </button>
 
+                          {evt.google_sheet_url && (
+                            <a
+                              href={evt.google_sheet_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={() => setMenuOpenId(null)}
+                              className="w-full text-left px-3.5 py-2 hover:bg-slate-50 flex items-center gap-2 font-medium text-emerald-700"
+                            >
+                              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+                              <span>Open Google Sheet</span>
+                            </a>
+                          )}
+
                           {/* Close / Reopen Event Option */}
                           <button
                             onClick={() => {
@@ -373,6 +387,18 @@ export const EventsListScreen: React.FC = () => {
                   >
                     <Users className="w-4 h-4" />
                   </button>
+
+                  {evt.google_sheet_url && (
+                    <a
+                      href={evt.google_sheet_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="p-1.5 rounded-lg text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 transition-colors"
+                      title={evt.sheet_sync_stats?.failed ? `Open Google Sheet (${evt.sheet_sync_stats.failed} failed syncs)` : 'Open Google Sheet'}
+                    >
+                      <FileSpreadsheet className="w-4 h-4" />
+                    </a>
+                  )}
                 </div>
               </div>
             </div>

@@ -24,7 +24,9 @@ import {
   CalendarDays,
   Users,
   CheckCircle,
-  Sparkles
+  Sparkles,
+  ExternalLink,
+  RefreshCw
 } from 'lucide-react';
 
 export const RegistrationsScreen: React.FC = () => {
@@ -38,8 +40,11 @@ export const RegistrationsScreen: React.FC = () => {
     updateRegistration, 
     deleteRegistration,
     cleanDuplicateRegistrations,
+    retryFailedSheetSync,
     showToast 
   } = useEventStore();
+
+  const [isRetryingSync, setIsRetryingSync] = useState(false);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [eventFilter, setEventFilter] = useState<string>('all');
@@ -86,6 +91,23 @@ export const RegistrationsScreen: React.FC = () => {
   const presentCount = registrations.filter(r => 
     (eventFilter === 'all' || r.event_id === eventFilter) && r.attendance_status === 'present'
   ).length;
+
+  const failedSheetCount = registrations.filter(r =>
+    (eventFilter === 'all' || r.event_id === eventFilter) && r.google_sheet_sync_status === 'FAILED'
+  ).length;
+
+  const pendingSheetCount = registrations.filter(r =>
+    (eventFilter === 'all' || r.event_id === eventFilter) && (!r.google_sheet_sync_status || r.google_sheet_sync_status === 'PENDING')
+  ).length;
+
+  const handleRetrySheets = async () => {
+    setIsRetryingSync(true);
+    try {
+      await retryFailedSheetSync(eventFilter === 'all' ? undefined : eventFilter);
+    } finally {
+      setIsRetryingSync(false);
+    }
+  };
 
   const getPhoneDisplay = (reg: Registration) => {
     if (reg.phone && reg.phone !== '+91 9846000000' && reg.phone !== '+91 98460 00000' && reg.phone !== '—' && reg.phone !== '-') {
@@ -210,6 +232,32 @@ export const RegistrationsScreen: React.FC = () => {
       pageSubtitle={pageSubtext}
       headerAction={
         <div className="flex items-center gap-2">
+          {selectedEvent?.google_sheet_url && (
+            <a
+              href={selectedEvent.google_sheet_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="h-9 px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 text-xs font-bold transition-colors flex items-center gap-1.5 shadow-xs"
+              title="Open this event's Google Spreadsheet"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+              <span>Google Sheet</span>
+              <ExternalLink className="w-3 h-3" />
+            </a>
+          )}
+
+          {(failedSheetCount > 0 || pendingSheetCount > 0) && (
+            <button
+              onClick={handleRetrySheets}
+              disabled={isRetryingSync}
+              className="h-9 px-3 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-xs font-bold transition-colors flex items-center gap-1.5 shadow-xs cursor-pointer disabled:opacity-50"
+              title="Retry synchronizing unsynced registrations to Google Sheets"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isRetryingSync ? 'animate-spin' : ''}`} />
+              <span>{failedSheetCount > 0 ? `Retry Sheet Sync (${failedSheetCount})` : `Sync Sheets (${pendingSheetCount})`}</span>
+            </button>
+          )}
+
           <button
             onClick={cleanDuplicateRegistrations}
             className="h-9 px-3 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-xs font-bold transition-colors flex items-center gap-1.5 shadow-xs cursor-pointer"

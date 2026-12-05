@@ -30,10 +30,12 @@ export const EventOverviewScreen: React.FC = () => {
     startNewEventWizard,
     editExistingEventInWizard,
     updateEvent,
+    retryEventGoogleSheet,
     showToast 
   } = useEventStore();
 
   const [activeTab, setActiveTab] = useState<'overview' | 'registrations' | 'form' | 'theme' | 'analytics'>('overview');
+  const [isRetryingSheet, setIsRetryingSheet] = useState(false);
 
   if (!selectedEvent) {
     return (
@@ -75,6 +77,18 @@ export const EventOverviewScreen: React.FC = () => {
   const pending = eventRegistrations.filter(r => r.status === 'pending').length;
   const maxCap = evt.settings?.max_registrations || 100;
   const capacityPct = maxCap > 0 ? Math.min(100, Math.round((total / maxCap) * 100)) : 0;
+  const syncedSheetCount = eventRegistrations.filter(r => r.google_sheet_sync_status === 'SYNCED').length;
+  const failedSheetCount = eventRegistrations.filter(r => r.google_sheet_sync_status === 'FAILED').length;
+  const pendingSheetCount = eventRegistrations.filter(r => !r.google_sheet_sync_status || r.google_sheet_sync_status === 'PENDING').length;
+
+  const handleRetrySheetSync = async () => {
+    setIsRetryingSheet(true);
+    try {
+      await retryEventGoogleSheet(evt.id);
+    } finally {
+      setIsRetryingSheet(false);
+    }
+  };
 
   const handleToggleCloseEvent = () => {
     const newStatus = evt.status === 'closed' ? 'active' : 'closed';
@@ -291,6 +305,59 @@ export const EventOverviewScreen: React.FC = () => {
                 <span className="text-slate-400 font-bold uppercase text-[10px]">Dynamic Form Fields</span>
                 <div className="font-semibold text-slate-800">
                   {evt.form_schema?.length || 0} form questions configured
+                </div>
+              </div>
+
+              <div className="sm:col-span-2 p-3.5 rounded-xl bg-slate-50/70 border border-slate-200/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-1">
+                  <span className="text-slate-400 font-bold uppercase text-[10px]">Google Spreadsheet Sync</span>
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    {evt.google_sheet_url ? (
+                      <span className="inline-block px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold border border-emerald-200 text-[11px]">
+                        Connected
+                      </span>
+                    ) : evt.google_sheet_error ? (
+                      <span className="inline-block px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 font-bold border border-rose-200 text-[11px]" title={evt.google_sheet_error}>
+                        Sheet Creation Failed
+                      </span>
+                    ) : (
+                      <span className="inline-block px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 font-bold border border-amber-200 text-[11px]">
+                        Pending Creation
+                      </span>
+                    )}
+                    <span className="font-semibold text-slate-700">
+                      {syncedSheetCount}/{total} synced
+                    </span>
+                    {failedSheetCount > 0 && (
+                      <span className="text-rose-600 font-bold">
+                        • {failedSheetCount} failed
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  {evt.google_sheet_url && (
+                    <a
+                      href={evt.google_sheet_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="h-8 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition-colors flex items-center gap-1.5 shadow-2xs"
+                    >
+                      <FileSpreadsheet className="w-3.5 h-3.5" />
+                      <span>Open Google Sheet</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  )}
+                  {(!evt.google_sheet_url || failedSheetCount > 0 || pendingSheetCount > 0) && (
+                    <button
+                      onClick={handleRetrySheetSync}
+                      disabled={isRetryingSheet}
+                      className="h-8 px-3 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      {isRetryingSheet ? 'Syncing...' : 'Retry Sync'}
+                    </button>
+                  )}
                 </div>
               </div>
             </div>

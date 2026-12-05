@@ -28,6 +28,8 @@ import {
   loginRemote,
   deleteEventFromCloud,
   deleteRegistrationFromCloud,
+  retryEventSheetRemote,
+  retryRegistrationSyncRemote,
   generateUUID,
   ensureValidUUID,
   isValidUUID
@@ -134,6 +136,8 @@ interface EventContextType {
   inviteUser: (name: string, email: string, role: UserRole, department?: string, password?: string) => Promise<void>;
   updateUserRole: (userId: string, role: UserRole) => Promise<void>;
   deleteUser: (userId: string) => Promise<void>;
+  retryEventGoogleSheet: (eventId: string) => Promise<void>;
+  retryFailedSheetSync: (eventId?: string) => Promise<void>;
   resetToDefaults: () => void;
 
   // Notification / Toast
@@ -821,7 +825,10 @@ export const EventProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     setScreen('03_events_list');
 
     // Await cloud sync and check for failure
-    const { error } = await syncEventToCloud(finalized);
+    const { data: savedRemote, error } = await syncEventToCloud(finalized);
+    if (savedRemote) {
+      setEvents(prev => prev.map(e => e.id === finalized.id ? savedRemote : e));
+    }
     if (error) {
       console.error('[Neon Sync Error - Draft]:', error);
       showToast(`⚠️ Neon save failed: ${error.message || 'Database error'}. Saved to local cache.`);
@@ -829,7 +836,7 @@ export const EventProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       showToast('Draft saved to Neon successfully');
     }
 
-    return finalized;
+    return savedRemote || finalized;
   };
 
   const publishWizardEvent = async (): Promise<Event> => {
@@ -905,7 +912,10 @@ export const EventProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     setScreen('09_publish_confirm');
     
     // Await cloud sync and check for failure
-    const { error } = await syncEventToCloud(publishedEvent);
+    const { data: savedRemote, error } = await syncEventToCloud(publishedEvent);
+    if (savedRemote) {
+      setEvents(prev => prev.map(e => e.id === publishedEvent.id ? savedRemote : e));
+    }
     if (error) {
       console.error('[Neon Sync Error - Publish]:', error);
       showToast(`⚠️ Neon save failed: ${error.message || 'Database error'}. Saved to local cache.`);
@@ -913,7 +923,7 @@ export const EventProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       showToast(`🎉 "${publishedEvent.name}" is published and saved to Neon.`);
     }
     
-    return publishedEvent;
+    return savedRemote || publishedEvent;
   };
 
   const updateEvent = async (eventId: string, updates: Partial<Event>, successMessage?: string): Promise<void> => {
@@ -926,7 +936,10 @@ export const EventProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       return e;
     }));
     if (updatedEvt) {
-      const { error } = await syncEventToCloud(updatedEvt);
+      const { data: savedRemote, error } = await syncEventToCloud(updatedEvt);
+      if (savedRemote) {
+        setEvents(prev => prev.map(e => e.id === eventId ? savedRemote : e));
+      }
       if (error) {
         console.error('[Database Sync Error - Update]:', error);
         showToast(`⚠️ Database update failed: ${error.message || 'Database error'}. Updated locally.`);
@@ -1158,6 +1171,47 @@ export const EventProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     }
   };
 
+  const retryEventGoogleSheet = async (eventId: string) => {
+    const { data, error } = await retryEventSheetRemote(eventId);
+    if (error || !data) {
+      showToast(`⚠️ Sheet sync failed: ${error?.message || 'Unable to sync Google Sheet'}`);
+      return;
+    }
+    if (data.event) {
+      setEvents(prev => prev.map(e => e.id === eventId ? data.event : e));
+    }
+    const regsRes = await fetchRemoteRegistrations();
+    if (Array.isArray(regsRes.data)) {
+      setRegistrations(deduplicateRegistrationsList(regsRes.data));
+    }
+    if (data.ok) {
+      showToast('Google Spreadsheet synced successfully!');
+    } else {
+      showToast(`⚠️ Google Sheet retry notice: ${data.error || 'Check server configuration'}`);
+    }
+  };
+
+  const retryFailedSheetSync = async (eventId?: string) => {
+    const { data, error } = await retryRegistrationSyncRemote(eventId);
+    if (error || !data) {
+      showToast(`⚠️ Sheet retry failed: ${error?.message || 'Unable to retry sync'}`);
+      return;
+    }
+    const [evtsRes, regsRes] = await Promise.all([
+      fetchRemoteEvents(),
+      fetchRemoteRegistrations(),
+    ]);
+    if (Array.isArray(evtsRes.data)) setEvents(evtsRes.data);
+    if (Array.isArray(regsRes.data)) setRegistrations(deduplicateRegistrationsList(regsRes.data));
+    const synced = data.summary?.registrationsSynced || 0;
+    const failed = data.summary?.registrationsFailed || 0;
+    if (data.summary?.skipped) {
+      showToast(data.summary.reason || 'Google Sheets sync skipped');
+    } else {
+      showToast(`Google Sheets sync complete: ${synced} synced${failed > 0 ? `, ${failed} failed` : ''}`);
+    }
+  };
+
   const resetToDefaults = () => {
     localStorage.clear();
     setUsers(initialUsers);
@@ -1212,6 +1266,8 @@ export const EventProvider: React.FC<{ children: ReactNode }> = ({ children }) =
         inviteUser,
         updateUserRole,
         deleteUser,
+        retryEventGoogleSheet,
+        retryFailedSheetSync,
         resetToDefaults,
         toastMessage,
         showToast

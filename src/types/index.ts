@@ -134,6 +134,13 @@ export interface EventSettings {
   prevent_duplicate_registrations?: boolean;
 }
 
+export interface EventSheetSyncStats {
+  total: number;
+  synced: number;
+  pending: number;
+  failed: number;
+}
+
 export interface Event {
   id: string;
   org_id: string;
@@ -142,11 +149,19 @@ export interface Event {
   short_description: string;
   banner_url?: string;
   venue?: string;
+  college_name?: string;
+  department?: string;
+  category?: string;
   start_date: string;
   end_date: string;
   start_time?: string;
   end_time?: string;
   status: EventStatus;
+  registration_status?: string;
+  google_sheet_id?: string | null;
+  google_sheet_url?: string | null;
+  google_sheet_error?: string | null;
+  sheet_sync_stats?: EventSheetSyncStats;
   created_by: string;
   created_at: string;
   updated_at: string;
@@ -156,13 +171,20 @@ export interface Event {
   views_count: number;
 }
 
+export type GoogleSheetSyncStatus = 'PENDING' | 'SYNCED' | 'FAILED';
+
 export interface Registration {
   id: string;
   event_id: string;
   registration_code: string;
   name: string;
+  student_name?: string;
   email: string;
   phone: string;
+  phone_number?: string;
+  college_name?: string;
+  department?: string;
+  academic_year?: string;
   responses: Record<string, any>;
   status: RegistrationStatus;
   payment_status: PaymentStatus;
@@ -170,6 +192,9 @@ export interface Registration {
   source: string; // e.g. 'whatsapp', 'direct', 'qr_scan', 'social'
   ip_address?: string;
   submitted_at: string;
+  google_sheet_sync_status?: GoogleSheetSyncStatus;
+  google_sheet_synced_at?: string | null;
+  google_sheet_error?: string | null;
 }
 
 export interface AuditLog {

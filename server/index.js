@@ -4,10 +4,18 @@ try {
 
 import express from 'express';
 import cors from 'cors';
+import crypto from 'crypto';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { PrismaClient } from '@prisma/client';
 import { DEFAULT_ORG_ID, DEFAULT_USER_ID, ensureNeonSeed } from './seedDefaults.js';
+import { isGoogleConfigured, getGoogleConfig } from './googleSheets.js';
+import {
+  ensureEventSpreadsheet,
+  syncRegistrationToGoogleSheet,
+  runSyncCycle,
+  startBackgroundSyncWorker,
+} from './syncWorker.js';
 
 const prisma = new PrismaClient();
 const app = express();
@@ -29,27 +37,6 @@ function mapEventStatus(status) {
   return 'draft';
 }
 
-async function uniqueEventSlug(orgId, desiredSlug, eventId) {
-  const base =
-    desiredSlug ||
-    `event-${Date.now()}`;
-  let candidate = base;
-  let suffix = 0;
-  while (true) {
-    const clash = await prisma.event.findFirst({
-      where: {
-        org_id: orgId,
-        slug: candidate,
-        NOT: { id: eventId },
-      },
-      select: { id: true },
-    });
-    if (!clash) return candidate;
-    suffix += 1;
-    candidate = `${base}-${suffix}`;
-  }
-}
-
 function dateOnly(value) {
   if (!value) return new Date().toISOString().slice(0, 10);
   const text = typeof value === 'string' ? value : new Date(value).toISOString();
@@ -61,7 +48,125 @@ function toIso(value) {
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 }
 
-function mapEvent(row) {
+function normalizeEmail(email) {
+  const clean = String(email || '').trim().toLowerCase();
+  return clean || null;
+}
+
+function isValidEmailFormat(email) {
+  if (!email) return false;
+  return /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(String(email).trim());
+}
+
+/**
+ * Extracts structured student fields from payload + dynamic form responses + form schema labels.
+ */
+function extractRegistrationFields(payload, formSchema = []) {
+  const resp = (payload.responses && typeof payload.responses === 'object') ? payload.responses : {};
+
+  const findBySchemaOrKeys = (labelRegex, keyRegex) => {
+    if (Array.isArray(formSchema)) {
+      for (const field of formSchema) {
+        const label = String(field?.label || '');
+        const id = String(field?.id || '');
+        if (labelRegex.test(label) || keyRegex.test(id)) {
+          const val = resp[id];
+          if (val !== undefined && val !== null && String(val).trim() !== '') {
+            return String(val).trim();
+          }
+        }
+      }
+    }
+    for (const [k, v] of Object.entries(resp)) {
+      if (keyRegex.test(k) && v !== undefined && v !== null && String(v).trim() !== '') {
+        return String(v).trim();
+      }
+    }
+    return '';
+  };
+
+  let studentName = String(payload.student_name || payload.name || resp.name || resp.f_name || resp.fullName || resp.full_name || '').trim();
+  if (!studentName) {
+    studentName = findBySchemaOrKeys(/(full[\s_]?name|student[\s_]?name|participant|attendee|\bname\b)/i, /^(f_)?(full_?)?name$/i);
+  }
+
+  let email = String(payload.email || resp.email || resp.f_email || '').trim();
+  if (!email) {
+    email = findBySchemaOrKeys(/(e-?mail)/i, /(email|mail)/i);
+  }
+  const normalizedEmail = normalizeEmail(email);
+
+  let phoneNumber = String(payload.phone_number || payload.phone || resp.phone || resp.f_phone || '').trim();
+  if (!phoneNumber) {
+    phoneNumber = findBySchemaOrKeys(/(phone|mobile|contact|whatsapp)/i, /(phone|mobile|contact|whatsapp|tel|cell)/i);
+  }
+
+  const collegeName = String(
+    payload.college_name ||
+    resp.college_name ||
+    resp.college ||
+    resp.f_college ||
+    resp.f_org ||
+    findBySchemaOrKeys(/(college|institution|university|school|organization)/i, /(college|institution|university|school|org)/i) ||
+    ''
+  ).trim();
+
+  const department = String(
+    payload.department ||
+    resp.department ||
+    resp.dept ||
+    resp.f_dept ||
+    findBySchemaOrKeys(/(department|dept|branch|stream|course|major)/i, /(department|dept|branch|stream|course)/i) ||
+    ''
+  ).trim();
+
+  const academicYear = String(
+    payload.academic_year ||
+    resp.academic_year ||
+    resp.year ||
+    resp.f_year ||
+    findBySchemaOrKeys(/(academic[\s_]?year|year[\s_]?of[\s_]?study|semester|\byear\b)/i, /(academic_?year|year_?of_?study|semester|^f?_?year$)/i) ||
+    ''
+  ).trim();
+
+  return {
+    studentName: studentName || 'Participant',
+    email: email || '',
+    normalizedEmail,
+    phoneNumber: phoneNumber || '',
+    collegeName: collegeName || '',
+    department: department || '',
+    academicYear: academicYear || '',
+  };
+}
+
+async function getEventSyncStatsMap(eventIds) {
+  const statsMap = new Map();
+  try {
+    const groups = await prisma.registration.groupBy({
+      by: ['event_id', 'google_sheet_sync_status'],
+      _count: { _all: true },
+      ...(Array.isArray(eventIds) && eventIds.length > 0
+        ? { where: { event_id: { in: eventIds } } }
+        : {}),
+    });
+
+    for (const g of groups) {
+      const entry = statsMap.get(g.event_id) || { total: 0, synced: 0, pending: 0, failed: 0 };
+      const count = g._count?._all || 0;
+      entry.total += count;
+      if (g.google_sheet_sync_status === 'SYNCED') entry.synced += count;
+      else if (g.google_sheet_sync_status === 'FAILED') entry.failed += count;
+      else entry.pending += count;
+      statsMap.set(g.event_id, entry);
+    }
+  } catch (err) {
+    console.warn('[Sync Stats] Unable to compute groupBy stats:', err.message);
+  }
+  return statsMap;
+}
+
+function mapEvent(row, syncStats) {
   return {
     id: row.id,
     org_id: row.org_id,
@@ -70,11 +175,19 @@ function mapEvent(row) {
     short_description: row.short_description || '',
     banner_url: row.banner_url || row.theme?.banner_url || '',
     venue: row.venue || '',
+    college_name: row.college_name || '',
+    department: row.department || '',
+    category: row.category || '',
     start_date: dateOnly(row.start_date),
     end_date: dateOnly(row.end_date || row.start_date),
     start_time: row.start_time || '10:00 AM',
     end_time: row.end_time || '1:00 PM',
     status: row.status || 'draft',
+    registration_status: row.registration_status || (row.status === 'closed' || row.status === 'archived' ? 'closed' : 'open'),
+    google_sheet_id: row.google_sheet_id || null,
+    google_sheet_url: row.google_sheet_url || null,
+    google_sheet_error: row.google_sheet_error || null,
+    sheet_sync_stats: syncStats || { total: 0, synced: 0, pending: 0, failed: 0 },
     created_by: row.created_by,
     created_at: toIso(row.created_at),
     updated_at: toIso(row.updated_at || row.created_at),
@@ -106,7 +219,7 @@ function mapEvent(row) {
 
 function mapRegistration(row) {
   const resp = row.responses || {};
-  let name = resp.name || resp.f_name || resp.fullName || resp.full_name || '';
+  let name = row.student_name || resp.name || resp.f_name || resp.fullName || resp.full_name || '';
   if (!name) {
     for (const [k, v] of Object.entries(resp)) {
       if (/(name|attendee|student|participant)/i.test(k) && typeof v === 'string' && v.trim() && v.trim() !== 'Participant Pass') {
@@ -120,8 +233,13 @@ function mapRegistration(row) {
     event_id: row.event_id,
     registration_code: row.registration_code,
     name: name || 'Participant',
-    email: resp.email || resp.f_email || '',
-    phone: resp.phone || resp.f_phone || '',
+    student_name: row.student_name || name || 'Participant',
+    email: row.email || resp.email || resp.f_email || '',
+    phone: row.phone_number || resp.phone || resp.f_phone || '',
+    phone_number: row.phone_number || resp.phone || resp.f_phone || '',
+    college_name: row.college_name || resp.college_name || resp.college || resp.f_college || resp.f_org || '',
+    department: row.department || resp.department || resp.dept || resp.f_dept || '',
+    academic_year: row.academic_year || resp.academic_year || resp.year || resp.f_year || '',
     responses: resp,
     status: row.status || 'confirmed',
     payment_status: row.payment_status || 'not_required',
@@ -129,6 +247,9 @@ function mapRegistration(row) {
     source: row.source || 'direct',
     ip_address: row.ip_address || '',
     submitted_at: toIso(row.submitted_at),
+    google_sheet_sync_status: row.google_sheet_sync_status || 'PENDING',
+    google_sheet_synced_at: toIso(row.google_sheet_synced_at),
+    google_sheet_error: row.google_sheet_error || null,
   };
 }
 
@@ -166,30 +287,39 @@ async function upsertEvent(event) {
   const eventUuid = existingEvent ? existingEvent.id : (isValidUUID(event.id) ? event.id : crypto.randomUUID());
   const slug = rawSlug.toLowerCase();
   const status = mapEventStatus(event.status);
+  const registrationStatus = (status === 'closed' || status === 'archived')
+    ? 'closed'
+    : (event.registration_status || existingEvent?.registration_status || 'open');
   const bannerUrl = event.banner_url || event.theme?.banner_url || null;
   const venue = event.venue || 'Virtual / Online';
+  const eventName = event.name || event.event_name || 'Untitled Event';
+  const description = event.short_description ?? event.description ?? '';
 
   const saved = await prisma.event.upsert({
     where: { id: eventUuid },
     update: {
       org_id: orgUuid,
-      name: event.name || 'Untitled Event',
+      name: eventName,
       slug,
-      short_description: event.short_description || '',
+      short_description: description,
       banner_url: bannerUrl,
       venue,
-      start_date: new Date(dateOnly(event.start_date)),
-      end_date: new Date(dateOnly(event.end_date || event.start_date)),
+      college_name: event.college_name ?? existingEvent?.college_name ?? null,
+      department: event.department ?? existingEvent?.department ?? null,
+      category: event.category ?? existingEvent?.category ?? null,
+      start_date: new Date(dateOnly(event.start_date || event.event_date)),
+      end_date: new Date(dateOnly(event.end_date || event.start_date || event.event_date)),
       start_time: event.start_time || '10:00 AM',
       end_time: event.end_time || '1:00 PM',
       status,
+      registration_status: registrationStatus,
       registration_opens_at: event.settings?.registration_opens_at
         ? new Date(event.settings.registration_opens_at)
         : null,
-      registration_closes_at: event.settings?.registration_closes_at
-        ? new Date(event.settings.registration_closes_at)
+      registration_closes_at: (event.settings?.registration_closes_at || event.registration_deadline)
+        ? new Date(event.settings?.registration_closes_at || event.registration_deadline)
         : null,
-      max_registrations: event.settings?.max_registrations ?? 100,
+      max_registrations: event.settings?.max_registrations ?? event.max_participants ?? 100,
       require_payment: !!event.settings?.require_payment,
       payment_amount: event.settings?.require_payment ? event.settings.payment_amount ?? 499 : null,
       created_by: userUuid,
@@ -197,23 +327,27 @@ async function upsertEvent(event) {
     create: {
       id: eventUuid,
       org_id: orgUuid,
-      name: event.name || 'Untitled Event',
+      name: eventName,
       slug,
-      short_description: event.short_description || '',
+      short_description: description,
       banner_url: bannerUrl,
       venue,
-      start_date: new Date(dateOnly(event.start_date)),
-      end_date: new Date(dateOnly(event.end_date || event.start_date)),
+      college_name: event.college_name ?? null,
+      department: event.department ?? null,
+      category: event.category ?? null,
+      start_date: new Date(dateOnly(event.start_date || event.event_date)),
+      end_date: new Date(dateOnly(event.end_date || event.start_date || event.event_date)),
       start_time: event.start_time || '10:00 AM',
       end_time: event.end_time || '1:00 PM',
       status,
+      registration_status: registrationStatus,
       registration_opens_at: event.settings?.registration_opens_at
         ? new Date(event.settings.registration_opens_at)
         : null,
-      registration_closes_at: event.settings?.registration_closes_at
-        ? new Date(event.settings.registration_closes_at)
+      registration_closes_at: (event.settings?.registration_closes_at || event.registration_deadline)
+        ? new Date(event.settings?.registration_closes_at || event.registration_deadline)
         : null,
-      max_registrations: event.settings?.max_registrations ?? 100,
+      max_registrations: event.settings?.max_registrations ?? event.max_participants ?? 100,
       require_payment: !!event.settings?.require_payment,
       payment_amount: event.settings?.require_payment ? event.settings.payment_amount ?? 499 : null,
       created_by: userUuid,
@@ -260,20 +394,61 @@ async function upsertEvent(event) {
     });
   }
 
+  // Ensure each event gets exactly one Google Spreadsheet when created (if not archived)
+  if (!saved.google_sheet_id && saved.status !== 'archived') {
+    await ensureEventSpreadsheet(prisma, saved.id).catch((err) => {
+      console.warn('[Google Sheets] Non-fatal spreadsheet creation error:', err.message);
+    });
+  }
+
   const full = await prisma.event.findUnique({
     where: { id: eventUuid },
     include: { form: true, theme: true },
   });
+  const statsMap = await getEventSyncStatsMap([eventUuid]);
 
-  return mapEvent(full || saved);
+  return mapEvent(full || saved, statsMap.get(eventUuid));
 }
 
 app.get('/api/health', async (_req, res) => {
   try {
     await prisma.$queryRaw`SELECT 1`;
-    res.json({ ok: true, database: 'neon' });
+    res.json({ ok: true, database: 'neon', googleSheetsConfigured: isGoogleConfigured() });
   } catch (error) {
-    res.json({ ok: true, database: 'connecting', message: error.message });
+    res.json({ ok: true, database: 'connecting', googleSheetsConfigured: isGoogleConfigured(), message: error.message });
+  }
+});
+
+app.get('/api/sync/status', async (_req, res) => {
+  try {
+    const cfg = getGoogleConfig();
+    const [eventsTotal, eventsWithSheet, regGroups] = await Promise.all([
+      prisma.event.count(),
+      prisma.event.count({ where: { google_sheet_id: { not: null } } }),
+      prisma.registration.groupBy({
+        by: ['google_sheet_sync_status'],
+        _count: { _all: true },
+      }),
+    ]);
+
+    const counts = { SYNCED: 0, PENDING: 0, FAILED: 0 };
+    for (const g of regGroups) {
+      counts[g.google_sheet_sync_status] = g._count?._all || 0;
+    }
+
+    res.json({
+      googleConfigured: isGoogleConfigured(),
+      hasDriveFolderId: Boolean(cfg.folderId),
+      hasAdminEmail: Boolean(cfg.adminEmail),
+      eventsTotal,
+      eventsWithSheet,
+      eventsWithoutSheet: Math.max(0, eventsTotal - eventsWithSheet),
+      registrationsSynced: counts.SYNCED,
+      registrationsPending: counts.PENDING,
+      registrationsFailed: counts.FAILED,
+    });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
   }
 });
 
@@ -283,8 +458,9 @@ app.get('/api/events', async (_req, res) => {
       include: { form: true, theme: true },
       orderBy: { created_at: 'desc' },
     });
+    const statsMap = await getEventSyncStatsMap(rows.map((r) => r.id));
     res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-    res.json(rows.map(mapEvent));
+    res.json(rows.map((r) => mapEvent(r, statsMap.get(r.id))));
   } catch (error) {
     console.warn('[Neon get events error - returning cached/empty]:', error.message);
     res.json([]);
@@ -312,8 +488,9 @@ app.get('/api/events/by-slug/:slug', async (req, res) => {
     });
 
     if (row) {
+      const statsMap = await getEventSyncStatsMap([row.id]);
       res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-      return res.json(mapEvent(row));
+      return res.json(mapEvent(row, statsMap.get(row.id)));
     }
 
     res.status(404).json({ error: 'Event not found' });
@@ -323,12 +500,64 @@ app.get('/api/events/by-slug/:slug', async (req, res) => {
   }
 });
 
-app.put('/api/events', async (req, res) => {
+app.get('/api/events/:id', async (req, res) => {
+  try {
+    if (!isValidUUID(req.params.id)) {
+      return res.status(400).json({ error: 'INVALID_EVENT_ID', message: 'Invalid event ID format.' });
+    }
+    const row = await prisma.event.findUnique({
+      where: { id: req.params.id },
+      include: { form: true, theme: true },
+    });
+    if (!row) {
+      return res.status(404).json({ error: 'EVENT_NOT_FOUND', message: 'Event not found.' });
+    }
+    const statsMap = await getEventSyncStatsMap([row.id]);
+    res.json(mapEvent(row, statsMap.get(row.id)));
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+async function handleEventUpsert(req, res) {
   try {
     const saved = await upsertEvent(req.body || {});
     res.json(saved);
   } catch (error) {
     console.error('[Neon upsert event]', error);
+    res.status(500).json({ error: error.message });
+  }
+}
+
+app.put('/api/events', handleEventUpsert);
+app.post('/api/events', handleEventUpsert);
+
+app.post('/api/events/:id/retry-sheet', async (req, res) => {
+  try {
+    if (!isValidUUID(req.params.id)) {
+      return res.status(400).json({ error: 'INVALID_EVENT_ID', message: 'Invalid event ID format.' });
+    }
+
+    const sheetRes = await ensureEventSpreadsheet(prisma, req.params.id);
+    const syncSummary = await runSyncCycle(prisma, { eventId: req.params.id });
+    const full = await prisma.event.findUnique({
+      where: { id: req.params.id },
+      include: { form: true, theme: true },
+    });
+
+    if (!full) {
+      return res.status(404).json({ error: 'EVENT_NOT_FOUND', message: 'Event not found.' });
+    }
+
+    const statsMap = await getEventSyncStatsMap([full.id]);
+    res.json({
+      ok: !sheetRes.error,
+      error: sheetRes.error || null,
+      event: mapEvent(full, statsMap.get(full.id)),
+      syncSummary,
+    });
+  } catch (error) {
+    console.error('[Retry Event Sheet Error]', error);
     res.status(500).json({ error: error.message });
   }
 });
@@ -338,7 +567,15 @@ app.delete('/api/events/:id', async (req, res) => {
     if (!isValidUUID(req.params.id)) {
       return res.json({ success: true });
     }
-    await prisma.event.delete({ where: { id: req.params.id } });
+
+    // Safely delete associated registrations and event metadata inside a transaction
+    await prisma.$transaction(async (tx) => {
+      await tx.registration.deleteMany({ where: { event_id: req.params.id } });
+      await tx.eventForm.deleteMany({ where: { event_id: req.params.id } });
+      await tx.eventTheme.deleteMany({ where: { event_id: req.params.id } });
+      await tx.event.delete({ where: { id: req.params.id } });
+    });
+
     res.json({ success: true });
   } catch (error) {
     if (error.code === 'P2025') {
@@ -351,7 +588,7 @@ app.delete('/api/events/:id', async (req, res) => {
 app.get('/api/registrations', async (_req, res) => {
   try {
     const rows = await prisma.registration.findMany({
-      orderBy: { submitted_at: 'asc' }, // earliest first
+      orderBy: { submitted_at: 'asc' },
     });
 
     // Deduplicate in memory before sending
@@ -362,7 +599,7 @@ app.get('/api/registrations', async (_req, res) => {
     for (const r of rows) {
       const eventId = String(r.event_id || '').toLowerCase();
       const resp = r.responses || {};
-      const email = String(r.email || resp.email || resp.f_email || '').trim().toLowerCase();
+      const email = String(r.normalized_email || r.email || resp.email || resp.f_email || '').trim().toLowerCase();
 
       let isDup = false;
       if (email && email !== 'attendee@example.com' && email !== 'attendee@acadeno.in') {
@@ -381,14 +618,12 @@ app.get('/api/registrations', async (_req, res) => {
       }
     }
 
-    // Purge duplicate IDs in database in background if found
     if (duplicateIds.length > 0) {
       prisma.registration.deleteMany({
         where: { id: { in: duplicateIds } },
       }).catch(err => console.warn('Background purge duplicates notice:', err.message));
     }
 
-    // Sort back to desc (newest first) for UI display
     uniqueRows.sort((a, b) => new Date(b.submitted_at) - new Date(a.submitted_at));
     res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     res.json(uniqueRows.map(mapRegistration));
@@ -407,7 +642,7 @@ app.get('/api/registrations/by-code/:code', async (req, res) => {
       where: {
         OR: [
           { registration_code: { equals: rawCode, mode: 'insensitive' } },
-          { id: rawCode }
+          ...(isValidUUID(rawCode) ? [{ id: rawCode }] : [])
         ]
       },
       include: { event: true }
@@ -424,62 +659,89 @@ app.get('/api/registrations/by-code/:code', async (req, res) => {
   }
 });
 
-app.put('/api/registrations', async (req, res) => {
+app.post('/api/registrations/retry-sync', async (req, res) => {
+  try {
+    const eventId = req.body?.event_id;
+    if (eventId && !isValidUUID(eventId)) {
+      return res.status(400).json({ error: 'INVALID_EVENT_ID', message: 'Invalid event ID format.' });
+    }
+    const summary = await runSyncCycle(prisma, { eventId: eventId || undefined });
+    res.json({ ok: true, summary });
+  } catch (error) {
+    console.error('[Retry Sync Error]', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+async function handleRegistrationUpsert(req, res) {
   try {
     const payload = req.body || {};
     const fallbackEvent = payload.event;
-    
-    // 1. Resolve to a guaranteed valid event in PostgreSQL
+
+    // 1. Resolve event strictly in PostgreSQL
     let matchedEvent = null;
     if (payload.event_id && isValidUUID(payload.event_id)) {
-      matchedEvent = await prisma.event.findUnique({ where: { id: payload.event_id } });
+      matchedEvent = await prisma.event.findUnique({
+        where: { id: payload.event_id },
+        include: { form: true },
+      });
     }
 
     if (!matchedEvent) {
       const slugOrName = fallbackEvent?.slug || fallbackEvent?.name || payload.event_name || payload.slug || payload.event_id;
-      if (slugOrName) {
+      if (slugOrName && typeof slugOrName === 'string') {
         matchedEvent = await prisma.event.findFirst({
           where: {
             OR: [
-              { slug: { equals: String(slugOrName).toLowerCase(), mode: 'insensitive' } },
-              { name: { equals: String(slugOrName), mode: 'insensitive' } }
+              { slug: { equals: slugOrName.toLowerCase(), mode: 'insensitive' } },
+              { name: { equals: slugOrName, mode: 'insensitive' } }
             ]
-          }
+          },
+          include: { form: true },
         });
       }
     }
 
-    if (!matchedEvent) {
-      const allEvents = await prisma.event.findMany({ take: 2 });
-      if (allEvents.length > 0) {
-        matchedEvent = allEvents[0];
-      }
-    }
-
-    if (!matchedEvent && fallbackEvent) {
-      matchedEvent = await upsertEvent({
+    // If an explicit event_id was sent and not found, only allow fallbackEvent creation if fallbackEvent was provided (share URL link)
+    if (!matchedEvent && fallbackEvent && fallbackEvent.name) {
+      const createdFallback = await upsertEvent({
         ...fallbackEvent,
         id: isValidUUID(fallbackEvent.id) ? fallbackEvent.id : crypto.randomUUID()
+      });
+      matchedEvent = await prisma.event.findUnique({
+        where: { id: createdFallback.id },
+        include: { form: true },
       });
     }
 
     if (!matchedEvent) {
-      matchedEvent = await upsertEvent({
-        id: crypto.randomUUID(),
-        name: 'Exclusive Placement Readiness Program',
-        slug: 'exclusive-placement-readiness-program',
-        venue: 'Exclusive Placement Readiness Program',
-        start_date: '2026-09-15',
-        end_date: '2026-09-15',
-        start_time: '10:00 AM',
-        end_time: '1:00 PM',
-        status: 'published'
+      return res.status(404).json({
+        error: 'INVALID_EVENT_ID',
+        message: 'Event not found in Neon database. Cannot save registration for an invalid Event ID.',
       });
     }
 
     const eventUuid = matchedEvent.id;
+    const isAdminUpdate = Boolean(payload.id && isValidUUID(payload.id) && (await prisma.registration.findUnique({ where: { id: payload.id }, select: { id: true } })));
 
-    // Helper to check if event close date has passed (e.g. end of close date day)
+    // 2. Extract and validate student fields
+    const extracted = extractRegistrationFields(payload, matchedEvent.form?.schema || []);
+    if (!isAdminUpdate) {
+      if (!extracted.studentName || extracted.studentName === 'Participant' && !payload.name && !payload.student_name && !payload.responses?.f_name && !payload.responses?.name) {
+        return res.status(400).json({
+          error: 'VALIDATION_ERROR',
+          message: 'Student name is required.',
+        });
+      }
+      if (extracted.email && !isValidEmailFormat(extracted.email)) {
+        return res.status(400).json({
+          error: 'VALIDATION_ERROR',
+          message: 'Please provide a valid email address.',
+        });
+      }
+    }
+
+    // 3. Check whether registration is open
     const isDateExpired = (dateVal) => {
       if (!dateVal) return false;
       const str = String(dateVal).trim();
@@ -505,28 +767,41 @@ app.put('/api/registrations', async (req, res) => {
     const closesAtDate = matchedEvent.registration_closes_at || fallbackEvent?.settings?.registration_closes_at;
     const isAutoClosed = isDateExpired(closesAtDate);
 
-    // Reject new registrations if the event is closed or close date has passed
-    if ((matchedEvent.status === 'closed' || isAutoClosed) && !payload.id) {
+    if (!isAdminUpdate && (matchedEvent.status === 'closed' || matchedEvent.status === 'archived' || matchedEvent.registration_status === 'closed' || isAutoClosed)) {
       return res.status(403).json({
         error: 'EVENT_CLOSED',
-        message: `Registrations for "${matchedEvent.name}" are closed.`
+        message: `Registrations for "${matchedEvent.name}" are closed.`,
       });
     }
 
-    const userEmail = String(payload.email || payload.responses?.email || payload.responses?.f_email || '').trim().toLowerCase();
-
-    // Server-side deduplication: ONLY check if the same EMAIL already registered for this event
-    if (userEmail) {
-      const existingRegs = await prisma.registration.findMany({
-        where: { event_id: eventUuid },
+    // 4. Check event participant capacity
+    if (!isAdminUpdate && matchedEvent.max_registrations && matchedEvent.max_registrations > 0) {
+      const currentCount = await prisma.registration.count({
+        where: {
+          event_id: eventUuid,
+          status: { not: 'cancelled' },
+        },
       });
+      if (currentCount >= matchedEvent.max_registrations) {
+        return res.status(403).json({
+          error: 'CAPACITY_REACHED',
+          message: `Registration capacity (${matchedEvent.max_registrations}) has been reached for "${matchedEvent.name}".`,
+        });
+      }
+    }
 
-      const matchedExisting = existingRegs.find(r => {
-        // If it's an existing record being updated by the same ID (e.g. admin edit), allow it
-        if (payload.id && r.id === payload.id) return false;
-        const resp = r.responses || {};
-        const rEmail = String(r.email || resp.email || resp.f_email || '').trim().toLowerCase();
-        return rEmail && userEmail === rEmail;
+    // 5. Prevent duplicate registration for the same event using normalized_email
+    const userEmail = extracted.normalizedEmail;
+    if (userEmail) {
+      const matchedExisting = await prisma.registration.findFirst({
+        where: {
+          event_id: eventUuid,
+          OR: [
+            { normalized_email: userEmail },
+            { email: { equals: userEmail, mode: 'insensitive' } },
+          ],
+          ...(payload.id && isValidUUID(payload.id) ? { NOT: { id: payload.id } } : {}),
+        },
       });
 
       if (matchedExisting) {
@@ -540,83 +815,125 @@ app.put('/api/registrations', async (req, res) => {
     }
 
     const regUuid = isValidUUID(payload.id) ? payload.id : crypto.randomUUID();
-    
-    // Check if updating existing record
-    const existingRecord = await prisma.registration.findUnique({
-      where: { id: regUuid }
-    });
 
-    let registrationCode = existingRecord?.registration_code || payload.registration_code;
+    // 6. Save registration in Neon inside a transaction first (source of truth)
+    let saved;
+    try {
+      saved = await prisma.$transaction(async (tx) => {
+        const existingRecord = await tx.registration.findUnique({
+          where: { id: regUuid },
+        });
 
-    // Fetch existing records for this event to guarantee unique sequence ID
-    const existingDbRegs = await prisma.registration.findMany({
-      where: { event_id: eventUuid },
-      select: { id: true, registration_code: true }
-    });
+        let registrationCode = existingRecord?.registration_code || payload.registration_code;
 
-    const isCodeClash = registrationCode && existingDbRegs.some(r => r.registration_code === registrationCode && r.id !== regUuid);
+        const existingDbRegs = await tx.registration.findMany({
+          where: { event_id: eventUuid },
+          select: { id: true, registration_code: true },
+        });
 
-    if (!registrationCode || isCodeClash) {
-      let maxSeq = 0;
-      for (const r of existingDbRegs) {
-        if (r.registration_code) {
-          const match = r.registration_code.match(/-(\d+)$/);
-          if (match) {
-            const num = parseInt(match[1], 10);
-            if (!isNaN(num) && num > maxSeq) maxSeq = num;
+        const isCodeClash = registrationCode && existingDbRegs.some((r) => r.registration_code === registrationCode && r.id !== regUuid);
+
+        if (!registrationCode || isCodeClash) {
+          let maxSeq = 0;
+          for (const r of existingDbRegs) {
+            if (r.registration_code) {
+              const match = r.registration_code.match(/-(\d+)$/);
+              if (match) {
+                const num = parseInt(match[1], 10);
+                if (!isNaN(num) && num > maxSeq) maxSeq = num;
+              }
+            }
           }
+          const nextSeqNum = Math.max(maxSeq + 1, existingDbRegs.length + 1);
+          const prefixSource = matchedEvent.name || fallbackEvent?.name;
+          const prefix = prefixSource
+            ? prefixSource.split(/\s+/).filter(Boolean).map((w) => w[0]).join('').toUpperCase().substring(0, 3) || 'REG'
+            : 'EPR';
+          const year = new Date().getFullYear();
+          registrationCode = `${prefix}-${year}-${String(nextSeqNum).padStart(5, '0')}`;
         }
-      }
-      const nextSeqNum = Math.max(maxSeq + 1, existingDbRegs.length + 1);
-      const prefix = fallbackEvent?.name
-        ? fallbackEvent.name.split(' ').map(w => w[0]).join('').toUpperCase().substring(0, 3)
-        : 'EPR';
-      const year = new Date().getFullYear();
-      registrationCode = `${prefix}-${year}-${String(nextSeqNum).padStart(5, '0')}`;
-    }
-    const saved = await prisma.registration.upsert({
-      where: { id: regUuid },
-      update: {
-        event_id: eventUuid,
-        registration_code: registrationCode,
-        responses: {
-          name: payload.name,
-          email: payload.email,
-          phone: payload.phone,
-          ...(payload.responses || {}),
-        },
-        status: payload.status || 'confirmed',
-        payment_status: payload.payment_status || 'not_required',
-        attendance_status: payload.attendance_status || 'not_marked',
-        source: payload.source || 'direct',
-        ip_address: payload.ip_address || null,
-        submitted_at: payload.submitted_at ? new Date(payload.submitted_at) : new Date(),
-      },
-      create: {
-        id: regUuid,
-        event_id: eventUuid,
-        registration_code: registrationCode,
-        responses: {
-          name: payload.name,
-          email: payload.email,
-          phone: payload.phone,
-          ...(payload.responses || {}),
-        },
-        status: payload.status || 'confirmed',
-        payment_status: payload.payment_status || 'not_required',
-        attendance_status: payload.attendance_status || 'not_marked',
-        source: payload.source || 'direct',
-        ip_address: payload.ip_address || null,
-        submitted_at: payload.submitted_at ? new Date(payload.submitted_at) : new Date(),
-      },
-    });
 
-    res.json(mapRegistration(saved));
+        const mergedResponses = {
+          name: extracted.studentName,
+          email: extracted.email,
+          phone: extracted.phoneNumber,
+          ...(payload.responses || {}),
+        };
+
+        return tx.registration.upsert({
+          where: { id: regUuid },
+          update: {
+            event_id: eventUuid,
+            registration_code: registrationCode,
+            student_name: extracted.studentName,
+            email: extracted.email || null,
+            normalized_email: userEmail,
+            phone_number: extracted.phoneNumber || null,
+            college_name: extracted.collegeName || null,
+            department: extracted.department || null,
+            academic_year: extracted.academicYear || null,
+            responses: mergedResponses,
+            status: payload.status || existingRecord?.status || 'confirmed',
+            payment_status: payload.payment_status || existingRecord?.payment_status || 'not_required',
+            attendance_status: payload.attendance_status || existingRecord?.attendance_status || 'not_marked',
+            source: payload.source || existingRecord?.source || 'direct',
+            ip_address: payload.ip_address || existingRecord?.ip_address || null,
+            submitted_at: payload.submitted_at ? new Date(payload.submitted_at) : (existingRecord?.submitted_at || new Date()),
+          },
+          create: {
+            id: regUuid,
+            event_id: eventUuid,
+            registration_code: registrationCode,
+            student_name: extracted.studentName,
+            email: extracted.email || null,
+            normalized_email: userEmail,
+            phone_number: extracted.phoneNumber || null,
+            college_name: extracted.collegeName || null,
+            department: extracted.department || null,
+            academic_year: extracted.academicYear || null,
+            responses: mergedResponses,
+            status: payload.status || 'confirmed',
+            payment_status: payload.payment_status || 'not_required',
+            attendance_status: payload.attendance_status || 'not_marked',
+            source: payload.source || 'direct',
+            ip_address: payload.ip_address || null,
+            submitted_at: payload.submitted_at ? new Date(payload.submitted_at) : new Date(),
+            google_sheet_sync_status: 'PENDING',
+          },
+        });
+      });
+    } catch (txErr) {
+      if (txErr.code === 'P2002' && userEmail) {
+        const existingDup = await prisma.registration.findFirst({
+          where: { event_id: eventUuid, normalized_email: userEmail },
+        });
+        return res.status(409).json({
+          error: 'ALREADY_REGISTERED',
+          message: `The email "${userEmail}" is already registered for this event.`,
+          existingRegistration: existingDup ? mapRegistration(existingDup) : undefined,
+        });
+      }
+      throw txErr;
+    }
+
+    // 7. Synchronize to the event's dedicated Google Sheet after Neon commit.
+    // Never lose or fail the registration if Google Sheets fails.
+    if (saved.google_sheet_sync_status !== 'SYNCED') {
+      await syncRegistrationToGoogleSheet(prisma, saved.id).catch((syncErr) => {
+        console.warn('[Google Sheets] Non-fatal registration sync error:', syncErr.message);
+      });
+    }
+
+    const latest = await prisma.registration.findUnique({ where: { id: saved.id } });
+    res.json(mapRegistration(latest || saved));
   } catch (error) {
     console.error('[Neon upsert registration]', error);
     res.status(500).json({ error: error.message });
   }
-});
+}
+
+app.put('/api/registrations', handleRegistrationUpsert);
+app.post('/api/registrations', handleRegistrationUpsert);
 
 app.delete('/api/registrations/:id', async (req, res) => {
   try {
@@ -679,22 +996,22 @@ app.post('/api/auth/login', async (req, res) => {
           created_at: new Date(),
         };
       } else {
-        return res.status(401).json({ 
-          error: 'Invalid credentials. Access is restricted to authorized administrators and assigned staff.' 
+        return res.status(401).json({
+          error: 'Invalid credentials. Access is restricted to authorized administrators and assigned staff.'
         });
       }
     }
 
     if (user.status === 'disabled') {
-      return res.status(403).json({ 
-        error: 'Your account has been deactivated. Please contact your Super Admin.' 
+      return res.status(403).json({
+        error: 'Your account has been deactivated. Please contact your Super Admin.'
       });
     }
 
     const storedPassword = user.password_hash || 'Acadeno2026!';
     if (storedPassword !== password) {
-      return res.status(401).json({ 
-        error: 'Incorrect password. Please verify your credentials.' 
+      return res.status(401).json({
+        error: 'Incorrect password. Please verify your credentials.'
       });
     }
 
@@ -808,6 +1125,7 @@ async function initDatabase() {
     await prisma.$connect();
     await ensureNeonSeed(prisma);
     console.log('[Neon] Successfully connected to database & verified seeds.');
+    startBackgroundSyncWorker(prisma);
   } catch (error) {
     console.warn('[Neon Warning] Could not connect to Neon DB immediately:', error.message);
     console.warn('[Neon Warning] Server is still running and will retry upon requests.');
@@ -815,11 +1133,13 @@ async function initDatabase() {
 }
 
 if (process.env.NODE_ENV !== 'production' || !process.env.VERCEL) {
-  app.listen(port, '0.0.0.0', () => {
-    console.log(`Neon API listening on http://localhost:${port}`);
-    initDatabase();
-  });
+  if (!process.env.NO_LISTEN) {
+    app.listen(port, '0.0.0.0', () => {
+      console.log(`Neon API listening on http://localhost:${port}`);
+      initDatabase();
+    });
+  }
 }
 
+export { app, prisma, upsertEvent, initDatabase };
 export default app;
-
