@@ -1,12 +1,10 @@
 import React, { useState, useRef } from 'react';
 import { useEventStore } from '../../store/eventStore';
-import { AcadenoLogo } from '../common/AcadenoLogo';
 import { 
   Calendar, 
   MapPin, 
   Clock, 
   Sparkles, 
-  ShieldCheck, 
   ArrowRight, 
   ArrowLeft,
   LayoutDashboard,
@@ -43,9 +41,6 @@ export const PublicRegistrationScreen: React.FC = () => {
   if (isEventLoading && !selectedEvent) {
     return (
       <div className="min-h-screen bg-slate-50 py-10 px-4 sm:px-6 flex flex-col justify-center items-center relative">
-        <div className="mb-6 flex flex-col items-center">
-          <AcadenoLogo size="lg" />
-        </div>
         <div className="w-full max-w-lg bg-white rounded-3xl shadow-2xl overflow-hidden border border-slate-200/80 p-8 text-center animate-pulse">
           <div className="w-full h-48 bg-slate-100 rounded-2xl mb-6 flex flex-col items-center justify-center gap-3 border border-slate-200">
             <div className="w-8 h-8 border-3 border-blue-600 border-t-transparent rounded-full animate-spin" />
@@ -380,11 +375,6 @@ export const PublicRegistrationScreen: React.FC = () => {
         fontFamily: theme.typography.fontFamily || 'Plus Jakarta Sans',
       }}
     >
-      {/* Brand Header */}
-      <div className="mb-6 flex flex-col items-center">
-        <AcadenoLogo size="lg" />
-      </div>
-
       {/* Main Ticket-style Container */}
       <div className="w-full max-w-lg bg-white rounded-3xl shadow-2xl overflow-hidden border border-slate-200/80 transition-all">
         
@@ -699,15 +689,6 @@ export const PublicRegistrationScreen: React.FC = () => {
                 );
               })}
             </fieldset>
-
-            {/* Anti-bot protection badge */}
-            <div className="flex items-center justify-between text-[11px] text-slate-400 pt-2 border-t border-slate-100">
-              <span className="flex items-center gap-1">
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                <span>Rate-limited & Cloudflare CAPTCHA Protected</span>
-              </span>
-              <span className="font-mono font-semibold">SECURE-SSL</span>
-            </div>
 
             {/* Submit CTA */}
             <button
