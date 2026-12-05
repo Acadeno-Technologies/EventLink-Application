@@ -34,7 +34,6 @@ export const PublicRegistrationScreen: React.FC = () => {
 
   const [formData, setFormData] = useState<Record<string, any>>({});
 
-  const [consentAgreed, setConsentAgreed] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const isSubmittingRef = useRef(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -249,11 +248,6 @@ export const PublicRegistrationScreen: React.FC = () => {
         setErrorMessage('Please enter a valid 10-digit Indian mobile number starting with 6, 7, 8, or 9.');
         return;
       }
-    }
-
-    if (evt.settings?.require_consent && !consentAgreed) {
-      setErrorMessage('Please accept the event data consent agreement.');
-      return;
     }
 
     // Lock submission synchronously right away to block duplicate clicks / enter key presses
@@ -704,24 +698,6 @@ export const PublicRegistrationScreen: React.FC = () => {
                   </div>
                 );
               })}
-
-              {/* DPDP Act 2023 Consent Checkbox */}
-              {evt.settings?.require_consent && (
-                <div className="pt-2">
-                  <label className={`flex items-start gap-2.5 cursor-pointer text-xs text-slate-600 ${isSubmitting ? 'pointer-events-none opacity-60' : ''}`}>
-                    <input
-                      type="checkbox"
-                      disabled={isSubmitting}
-                      checked={consentAgreed}
-                      onChange={(e) => setConsentAgreed(e.target.checked)}
-                      className="mt-0.5 w-4 h-4 rounded text-blue-600 focus:ring-blue-500"
-                    />
-                    <span className="leading-snug">
-                      {evt.settings.consent_text || 'I agree to receive event updates on WhatsApp and email under India DPDP Act 2023.'}
-                    </span>
-                  </label>
-                </div>
-              )}
             </fieldset>
 
             {/* Anti-bot protection badge */}

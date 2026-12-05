@@ -448,7 +448,7 @@ export const WizardPreviewPublishScreen: React.FC = () => {
                       <div 
                         className="text-[10px] text-center font-medium text-slate-400 mt-1"
                       >
-                        Organized by ACADENO Software Solutions • India DPDP Compliant
+                        Organized by ACADENO Software Solutions
                       </div>
                     </div>
 

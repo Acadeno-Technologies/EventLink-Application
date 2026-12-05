@@ -332,8 +332,8 @@ export const EventProvider: React.FC<{ children: ReactNode }> = ({ children }) =
         send_whatsapp_confirmation: true,
         send_sms_confirmation: false,
         allow_excel_export: true,
-        require_consent: true,
-        consent_text: 'I agree to receive event notifications under India DPDP Act 2023 regulations.'
+        require_consent: false,
+        consent_text: ''
       }
     };
   });
@@ -727,8 +727,8 @@ export const EventProvider: React.FC<{ children: ReactNode }> = ({ children }) =
         send_whatsapp_confirmation: true,
         send_sms_confirmation: false,
         allow_excel_export: true,
-        require_consent: true,
-        consent_text: 'I agree to receive event notifications under India DPDP Act 2023 regulations.'
+        require_consent: false,
+        consent_text: ''
       }
     });
     setScreen('04_create_basic');
@@ -806,8 +806,8 @@ export const EventProvider: React.FC<{ children: ReactNode }> = ({ children }) =
         send_whatsapp_confirmation: true,
         send_sms_confirmation: false,
         allow_excel_export: true,
-        require_consent: true,
-        consent_text: 'I agree to the terms.'
+        require_consent: false,
+        consent_text: ''
       }
     };
 
@@ -880,8 +880,8 @@ export const EventProvider: React.FC<{ children: ReactNode }> = ({ children }) =
         send_whatsapp_confirmation: true,
         send_sms_confirmation: false,
         allow_excel_export: true,
-        require_consent: true,
-        consent_text: 'I agree.'
+        require_consent: false,
+        consent_text: ''
       }
     };
 

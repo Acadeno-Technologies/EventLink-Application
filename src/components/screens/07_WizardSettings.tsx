@@ -35,8 +35,8 @@ export const WizardSettingsScreen: React.FC = () => {
     send_whatsapp_confirmation: true,
     send_sms_confirmation: false,
     allow_excel_export: true,
-    require_consent: true,
-    consent_text: 'I agree to ACADENO event communications under the India DPDP Act 2023.'
+    require_consent: false,
+    consent_text: ''
   };
 
   const [isCustomCap, setIsCustomCap] = useState(![100, 250, 500, 1000].includes(settings.max_registrations || 0));
@@ -313,33 +313,6 @@ export const WizardSettingsScreen: React.FC = () => {
                   className="w-4 h-4 rounded text-[#1463FF] focus:ring-[#1463FF] cursor-pointer mt-0.5"
                 />
               </label>
-            </div>
-
-            {/* BOX 4: India DPDP Act 2023 Consent */}
-            <div className="bg-white rounded-2xl border border-[#DCE5F0] p-5 shadow-[0_1px_3px_rgba(7,26,51,0.02)] space-y-3">
-              <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
-                <div className="flex items-center gap-2">
-                  <ShieldCheck className="w-4 h-4 text-[#1463FF]" />
-                  <h3 className="text-xs sm:text-[13px] font-bold uppercase tracking-wider text-[#101B33]">
-                    India DPDP Act 2023 Consent
-                  </h3>
-                </div>
-                <span className="text-[10px] font-bold text-emerald-600 bg-emerald-50 px-2.5 py-0.5 rounded-md border border-emerald-200">
-                  Compliance Required
-                </span>
-              </div>
-
-              <div className="space-y-1.5">
-                <p className="text-[11px] text-[#7184A3]">
-                  Mandatory privacy notice displayed on participant registration form:
-                </p>
-                <input
-                  type="text"
-                  value={settings.consent_text || 'I agree to receive event notifications under India DPDP Act 2023 regulations.'}
-                  onChange={(e) => handleUpdateSettings('consent_text', e.target.value)}
-                  className="w-full h-9.5 px-3.5 bg-[#F8FAFC] hover:bg-white focus:bg-white border border-[#DCE5F0] rounded-xl text-xs text-slate-700 font-mono focus:outline-none focus:ring-2 focus:ring-[#1463FF]/10 focus:border-[#1463FF] transition-all"
-                />
-              </div>
             </div>
 
           </div>

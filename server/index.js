@@ -211,8 +211,8 @@ function mapEvent(row, syncStats) {
       send_whatsapp_confirmation: true,
       send_sms_confirmation: false,
       allow_excel_export: true,
-      require_consent: true,
-      consent_text: 'I agree to receive event notifications under India DPDP Act 2023 regulations.',
+      require_consent: false,
+      consent_text: '',
     },
   };
 }
