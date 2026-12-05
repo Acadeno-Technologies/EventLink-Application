@@ -443,12 +443,14 @@ export const PublicRegistrationScreen: React.FC = () => {
 
         {/* Form Body */}
         <div className="p-6 sm:p-8">
-          <p 
-            className="text-xs leading-relaxed mb-6 font-medium"
-            style={{ color: theme.colors.text || '#475569', opacity: 0.85 }}
-          >
-            {evt.short_description || 'Hands-on session on practical AI automation for daily work.'}
-          </p>
+          {evt.short_description && evt.short_description.trim() && (
+            <p 
+              className="text-xs leading-relaxed mb-6 font-medium"
+              style={{ color: theme.colors.text || '#475569', opacity: 0.85 }}
+            >
+              {evt.short_description}
+            </p>
+          )}
 
           {/* Duplicate Registration Warning Banner */}
           {errorMessage && existingDuplicateReg && (

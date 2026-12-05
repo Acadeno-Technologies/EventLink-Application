@@ -402,12 +402,14 @@ export const WizardPreviewPublishScreen: React.FC = () => {
                     style={{ color: theme.colors.text || '#101B33' }}
                   >
                     <div className="space-y-2">
-                      <div 
-                        className="text-[11px] leading-relaxed"
-                        style={{ color: theme.colors.text || '#475569', opacity: 0.85 }}
-                      >
-                        {wizardDraft.short_description || 'Hands-on workshop on practical AI automation.'}
-                      </div>
+                      {wizardDraft.short_description && wizardDraft.short_description.trim() && (
+                        <div 
+                          className="text-[11px] leading-relaxed"
+                          style={{ color: theme.colors.text || '#475569', opacity: 0.85 }}
+                        >
+                          {wizardDraft.short_description}
+                        </div>
+                      )}
 
                       {/* Form Fields */}
                       <div className="space-y-2">
