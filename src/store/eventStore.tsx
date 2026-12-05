@@ -372,8 +372,13 @@ export const EventProvider: React.FC<{ children: ReactNode }> = ({ children }) =
               });
               setSelectedEventId(matchedEvt.id);
               setIsEventLoading(false);
+            } else {
+              setIsEventLoading(false);
             }
-          }).catch(e => console.warn('Fast slug fetch notice:', e));
+          }).catch(e => {
+            console.warn('Fast slug fetch notice:', e);
+            if (isMounted) setIsEventLoading(false);
+          });
         }
 
         const [evtsRes, regsRes, usersRes] = await Promise.all([
@@ -412,14 +417,16 @@ export const EventProvider: React.FC<{ children: ReactNode }> = ({ children }) =
               setSelectedEventId(matched.id);
               setIsEventLoading(false);
             } else {
-              const decoded = decodeEventFromUrlParams(urlParams, organization.id, merged);
-              if (decoded) {
-                const existing = findMatchingEvent(merged, decoded.id) || findMatchingEvent(merged, decoded.slug);
-                if (existing) {
-                  setSelectedEventId(existing.id);
-                } else {
-                  merged = [decoded, ...merged];
-                  setSelectedEventId(decoded.id);
+              if (urlParams?.get('d') || urlParams?.get('data')) {
+                const decoded = decodeEventFromUrlParams(urlParams, organization.id, merged);
+                if (decoded) {
+                  const existing = findMatchingEvent(merged, decoded.id) || findMatchingEvent(merged, decoded.slug);
+                  if (existing) {
+                    setSelectedEventId(existing.id);
+                  } else {
+                    merged = [decoded, ...merged];
+                    setSelectedEventId(decoded.id);
+                  }
                 }
               }
               setIsEventLoading(false);
@@ -507,19 +514,21 @@ export const EventProvider: React.FC<{ children: ReactNode }> = ({ children }) =
             setSelectedEventId(match.id);
             setCurrentScreen(prev => {
               if (prev === '16_registration_success') return prev;
-              return match.status === 'closed' ? '17_registration_closed' : '15_public_registration';
+              return isEventRegistrationClosed(match) ? '17_registration_closed' : '15_public_registration';
             });
             return;
           }
 
-          const decodedEvt = decodeEventFromUrlParams(params, organization.id, events);
-          if (decodedEvt) {
-            setSelectedEventId(decodedEvt.id);
-            setCurrentScreen(prev => {
-              if (prev === '16_registration_success') return prev;
-              return decodedEvt.status === 'closed' ? '17_registration_closed' : '15_public_registration';
-            });
-            return;
+          if (params.get('d') || params.get('data')) {
+            const decodedEvt = decodeEventFromUrlParams(params, organization.id, events);
+            if (decodedEvt) {
+              setSelectedEventId(decodedEvt.id);
+              setCurrentScreen(prev => {
+                if (prev === '16_registration_success') return prev;
+                return isEventRegistrationClosed(decodedEvt) ? '17_registration_closed' : '15_public_registration';
+              });
+              return;
+            }
           }
         }
 
@@ -1026,6 +1035,13 @@ export const EventProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     const cloudRes = await syncRegistrationToCloud(newReg, targetEvt);
     if (cloudRes.error) {
       const err: any = cloudRes.error;
+      if (err.code === 'EVENT_CLOSED' || err.code === 'CAPACITY_REACHED') {
+        setEvents(prev => prev.map(e => (
+          e.id === finalEventId ? { ...e, status: 'closed', registration_status: 'closed' } : e
+        )));
+        setScreen('17_registration_closed');
+        throw err;
+      }
       if (err.code === 'ALREADY_REGISTERED' || (err.message && err.message.toLowerCase().includes('already registered'))) {
         err.code = 'ALREADY_REGISTERED';
         throw err;

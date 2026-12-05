@@ -13,8 +13,8 @@ export const isEventRegistrationClosed = (
 ): boolean => {
   if (!event) return false;
 
-  // 1. Explicitly closed by organizer
-  if (event.status === 'closed') {
+  // 1. Explicitly closed or archived by organizer
+  if (event.status === 'closed' || event.status === 'archived' || event.registration_status === 'closed') {
     return true;
   }
 
@@ -71,8 +71,12 @@ export const getEventClosedReason = (
 ): string | null => {
   if (!event) return null;
 
-  if (event.status === 'closed') {
+  if (event.status === 'closed' || event.registration_status === 'closed') {
     return 'Registration has been closed by the organizer.';
+  }
+
+  if (event.status === 'archived') {
+    return 'This event has ended and is no longer accepting registrations.';
   }
 
   const closesAt = event.settings?.registration_closes_at;

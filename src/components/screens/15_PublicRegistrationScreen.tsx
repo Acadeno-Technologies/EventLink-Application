@@ -59,6 +59,17 @@ export const PublicRegistrationScreen: React.FC = () => {
   }
 
   if (!selectedEvent) {
+    const hasPublicEventParam = typeof window !== 'undefined' && Boolean(
+      new URLSearchParams(window.location.search).get('event') ||
+      new URLSearchParams(window.location.search).get('e') ||
+      new URLSearchParams(window.location.search).get('event_id') ||
+      new URLSearchParams(window.location.search).get('slug')
+    );
+
+    if (hasPublicEventParam) {
+      return <RegistrationClosedScreen />;
+    }
+
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
         <div className="max-w-md w-full bg-white rounded-2xl border border-slate-200 p-8 text-center shadow-sm">
@@ -347,6 +358,11 @@ export const PublicRegistrationScreen: React.FC = () => {
       setScreen('16_registration_success');
     } catch (err: any) {
       console.error('Registration error:', err);
+      const isClosedError = err?.code === 'EVENT_CLOSED' || err?.code === 'CAPACITY_REACHED';
+      if (isClosedError) {
+        setScreen('17_registration_closed');
+        return;
+      }
       const isDuplicate = err?.code === 'ALREADY_REGISTERED' || (err?.message && err.message.toLowerCase().includes('already registered'));
       if (isDuplicate) {
         const existing = err?.existingRegistration || eventRegistrations.find((r: any) => {

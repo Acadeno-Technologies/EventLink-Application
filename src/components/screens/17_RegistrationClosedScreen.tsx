@@ -1,23 +1,19 @@
 import React from 'react';
 import { useEventStore } from '../../store/eventStore';
+import { getEventClosedReason } from '../../utils/eventStatusUtils';
 import acadenoLogoPng from '../../assets/acadeno-logo.png';
 import { 
   Mail, 
   ArrowRight, 
-  ArrowLeft,
-  ShieldCheck,
   X,
   MapPin
 } from 'lucide-react';
 
 export const RegistrationClosedScreen: React.FC = () => {
-  const { selectedEvent, setScreen, currentUser } = useEventStore();
+  const { selectedEvent, eventRegistrations } = useEventStore();
 
-  const evt = selectedEvent || {
-    name: 'Python FullStack',
-    venue: 'Acadeno Research & Innovation Centre, First Floor, Kottakkal Arya Vaidyasala Building, Kallai Rd, Palayam, Kozhikode',
-    settings: { registration_closes_at: '2026-09-30' }
-  };
+  const eventName = selectedEvent?.name || 'this event';
+  const closedReason = getEventClosedReason(selectedEvent, eventRegistrations?.length);
 
   return (
     <div className="min-h-screen w-full bg-gradient-to-br from-[#F7FBFF] via-[#EDF4FE] to-[#E5EFFD] text-[#10244A] py-10 px-4 sm:px-6 flex flex-col justify-center items-center relative overflow-hidden font-sans antialiased">
@@ -162,7 +158,7 @@ export const RegistrationClosedScreen: React.FC = () => {
         {/* 3. Status Label, Main Heading & Description */}
         <div className="space-y-2.5">
           <div className="text-xs font-extrabold uppercase tracking-widest text-[#F43F64]">
-            REGISTRATION STATUS
+            EVENT CLOSED • REGISTRATION COMPLETED
           </div>
           
           <h1 className="text-3xl sm:text-4xl font-black text-[#10244A] font-sans tracking-tight leading-tight">
@@ -170,7 +166,8 @@ export const RegistrationClosedScreen: React.FC = () => {
           </h1>
           
           <p className="text-xs sm:text-sm text-[#657A9F] font-medium leading-relaxed max-w-lg mx-auto pt-1">
-            Registration for <strong className="text-[#10244A] font-extrabold">{evt.name || 'Python FullStack'}</strong> is no longer available as the registration window has ended or the event has reached full capacity.
+            Registration for <strong className="text-[#10244A] font-extrabold">{eventName}</strong> has been completed and is no longer accepting responses.
+            {closedReason ? ` (${closedReason})` : ''}
           </p>
         </div>
 
