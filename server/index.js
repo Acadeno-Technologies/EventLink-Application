@@ -289,7 +289,9 @@ async function upsertEvent(event) {
   const status = mapEventStatus(event.status);
   const registrationStatus = (status === 'closed' || status === 'archived')
     ? 'closed'
-    : (event.registration_status || existingEvent?.registration_status || 'open');
+    : (status === 'active'
+      ? (event.registration_status === 'closed' ? 'closed' : 'open')
+      : (event.registration_status || existingEvent?.registration_status || 'open'));
   const bannerUrl = event.banner_url || event.theme?.banner_url || null;
   const venue = event.venue || 'Virtual / Online';
   const eventName = event.name || event.event_name || 'Untitled Event';

@@ -164,19 +164,21 @@ export const EventsListScreen: React.FC = () => {
           return (
             <div 
               key={evt.id}
-              className="bg-white rounded-2xl border border-slate-200/80 shadow-xs hover:shadow-md hover:border-slate-300 transition-all overflow-hidden flex flex-col justify-between group"
+              className="bg-white rounded-2xl border border-slate-200/80 shadow-xs hover:shadow-md hover:border-slate-300 transition-all flex flex-col justify-between group"
             >
               {/* Event Banner Image */}
-              <div className="relative h-44 bg-slate-900 overflow-hidden">
-                <img 
-                  src={evt.banner_url || evt.theme?.banner_url || 'https://images.unsplash.com/photo-1540575467063-178a50c2df87?w=800'} 
-                  alt={evt.name}
-                  onError={(e) => {
-                    (e.target as HTMLImageElement).src = 'https://images.unsplash.com/photo-1540575467063-178a50c2df87?w=800';
-                  }}
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-slate-950/20 to-transparent" />
+              <div className="relative h-44 bg-slate-900 rounded-t-2xl">
+                <div className="absolute inset-0 overflow-hidden rounded-t-2xl">
+                  <img 
+                    src={evt.banner_url || evt.theme?.banner_url || 'https://images.unsplash.com/photo-1540575467063-178a50c2df87?w=800'} 
+                    alt={evt.name}
+                    onError={(e) => {
+                      (e.target as HTMLImageElement).src = 'https://images.unsplash.com/photo-1540575467063-178a50c2df87?w=800';
+                    }}
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-slate-950/20 to-transparent" />
+                </div>
                 
                 {/* Status Badges */}
                 <div className="absolute top-3 left-3">
@@ -212,7 +214,7 @@ export const EventsListScreen: React.FC = () => {
                 </div>
 
                 {/* More Action Menu */}
-                <div className="absolute top-3 right-3">
+                <div className="absolute top-3 right-3 z-20">
                   <div className="relative">
                     <button
                       onClick={() => setMenuOpenId(menuOpenId === evt.id ? null : evt.id)}
@@ -264,10 +266,13 @@ export const EventsListScreen: React.FC = () => {
 
                           {/* Close / Reopen Event Option */}
                           <button
-                            onClick={() => {
+                            onClick={async () => {
                               setMenuOpenId(null);
                               const newStatus = evt.status === 'closed' ? 'active' : 'closed';
-                              updateEvent(evt.id, { status: newStatus });
+                              await updateEvent(evt.id, {
+                                status: newStatus,
+                                registration_status: newStatus === 'closed' ? 'closed' : 'open',
+                              });
                               showToast(newStatus === 'closed' ? `Closed registrations for "${evt.name}"` : `Reopened registrations for "${evt.name}"`);
                             }}
                             className="w-full text-left px-3.5 py-2 hover:bg-slate-50 flex items-center gap-2 font-medium cursor-pointer"
@@ -286,10 +291,13 @@ export const EventsListScreen: React.FC = () => {
                           </button>
 
                           <button
-                            onClick={() => {
+                            onClick={async () => {
                               setMenuOpenId(null);
                               const newStatus = evt.status === 'archived' ? 'active' : 'archived';
-                              updateEvent(evt.id, { status: newStatus });
+                              await updateEvent(evt.id, {
+                                status: newStatus,
+                                registration_status: newStatus === 'archived' ? 'closed' : 'open',
+                              });
                               showToast(newStatus === 'archived' ? `Archived "${evt.name}"` : `Unarchived "${evt.name}"`);
                             }}
                             className="w-full text-left px-3.5 py-2 hover:bg-slate-50 flex items-center gap-2 font-medium cursor-pointer"
@@ -362,7 +370,7 @@ export const EventsListScreen: React.FC = () => {
               </div>
 
               {/* Card Actions Footer */}
-              <div className="px-4 py-2.5 bg-slate-50/70 border-t border-slate-100 flex items-center justify-between gap-2 text-xs">
+              <div className="px-4 py-2.5 bg-slate-50/70 border-t border-slate-100 rounded-b-2xl flex items-center justify-between gap-2 text-xs">
                 <button
                   onClick={() => handleOpenOverview(evt)}
                   className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs transition-colors flex items-center gap-1 shadow-xs cursor-pointer"
@@ -399,6 +407,14 @@ export const EventsListScreen: React.FC = () => {
                       <FileSpreadsheet className="w-4 h-4" />
                     </a>
                   )}
+
+                  <button
+                    onClick={() => setEventToDelete(evt)}
+                    className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                    title="Delete event"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
                 </div>
               </div>
             </div>

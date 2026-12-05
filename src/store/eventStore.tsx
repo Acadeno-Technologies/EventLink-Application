@@ -927,25 +927,26 @@ export const EventProvider: React.FC<{ children: ReactNode }> = ({ children }) =
   };
 
   const updateEvent = async (eventId: string, updates: Partial<Event>, successMessage?: string): Promise<void> => {
-    let updatedEvt: Event | undefined;
-    setEvents(prev => prev.map(e => {
-      if (e.id === eventId) {
-        updatedEvt = { ...e, ...updates, updated_at: new Date().toISOString() };
-        return updatedEvt;
-      }
-      return e;
-    }));
-    if (updatedEvt) {
-      const { data: savedRemote, error } = await syncEventToCloud(updatedEvt);
-      if (savedRemote) {
-        setEvents(prev => prev.map(e => e.id === eventId ? savedRemote : e));
-      }
-      if (error) {
-        console.error('[Database Sync Error - Update]:', error);
-        showToast(`⚠️ Database update failed: ${error.message || 'Database error'}. Updated locally.`);
-      } else if (successMessage) {
-        showToast(successMessage);
-      }
+    const existing = events.find(e => e.id === eventId);
+    if (!existing) return;
+
+    const updatedEvt: Event = {
+      ...existing,
+      ...updates,
+      updated_at: new Date().toISOString(),
+    };
+
+    setEvents(prev => prev.map(e => (e.id === eventId ? updatedEvt : e)));
+
+    const { data: savedRemote, error } = await syncEventToCloud(updatedEvt);
+    if (savedRemote) {
+      setEvents(prev => prev.map(e => (e.id === eventId ? savedRemote : e)));
+    }
+    if (error) {
+      console.error('[Database Sync Error - Update]:', error);
+      showToast(`⚠️ Database update failed: ${error.message || 'Database error'}. Updated locally.`);
+    } else if (successMessage) {
+      showToast(successMessage);
     }
   };
 
@@ -1054,23 +1055,18 @@ export const EventProvider: React.FC<{ children: ReactNode }> = ({ children }) =
   };
 
   const updateRegistration = async (regId: string, updates: Partial<Registration>): Promise<void> => {
-    let updatedReg: Registration | undefined;
-    setRegistrations(prev => prev.map(r => {
-      if (r.id === regId) {
-        updatedReg = { ...r, ...updates };
-        return updatedReg;
-      }
-      return r;
-    }));
+    const existing = registrations.find(r => r.id === regId);
+    if (!existing) return;
 
-    if (updatedReg) {
-      const { error } = await syncRegistrationToCloud(updatedReg);
-      if (error) {
-        console.error('[Neon Registration Update Sync Error]:', error);
-        showToast(`⚠️ Neon update failed: ${error.message || 'Database error'}`);
-      } else {
-        showToast('Registration updated in Neon');
-      }
+    const updatedReg: Registration = { ...existing, ...updates };
+    setRegistrations(prev => prev.map(r => (r.id === regId ? updatedReg : r)));
+
+    const { error } = await syncRegistrationToCloud(updatedReg);
+    if (error) {
+      console.error('[Neon Registration Update Sync Error]:', error);
+      showToast(`⚠️ Neon update failed: ${error.message || 'Database error'}`);
+    } else {
+      showToast('Registration updated in Neon');
     }
   };
 
@@ -1146,18 +1142,13 @@ export const EventProvider: React.FC<{ children: ReactNode }> = ({ children }) =
   };
 
   const updateUserRole = async (userId: string, role: UserRole) => {
-    let updatedUser: User | undefined;
-    setUsers(prev => prev.map(u => {
-      if (u.id === userId) {
-        updatedUser = { ...u, role };
-        return updatedUser;
-      }
-      return u;
-    }));
-    if (updatedUser) {
-      showToast(`User role updated to: ${role.replace('_', ' ').toUpperCase()}`);
-      await syncUserToCloud(updatedUser);
-    }
+    const existing = users.find(u => u.id === userId);
+    if (!existing) return;
+
+    const updatedUser: User = { ...existing, role };
+    setUsers(prev => prev.map(u => (u.id === userId ? updatedUser : u)));
+    showToast(`User role updated to: ${role.replace('_', ' ').toUpperCase()}`);
+    await syncUserToCloud(updatedUser);
   };
 
   const deleteUser = async (userId: string) => {
