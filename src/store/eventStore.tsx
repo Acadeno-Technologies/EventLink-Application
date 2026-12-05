@@ -872,6 +872,7 @@ export const EventProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       start_time: wizardDraft.start_time || '10:00 AM',
       end_time: wizardDraft.end_time || '1:00 PM',
       status: 'active',
+      registration_status: 'open',
       created_by: currentUser?.id || 'd79ebd86-73b7-4f55-9108-cdda19919cf0',
       created_at: wizardDraft.created_at || new Date().toISOString(),
       updated_at: new Date().toISOString(),

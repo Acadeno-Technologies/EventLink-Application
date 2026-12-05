@@ -750,14 +750,14 @@ async function handleRegistrationUpsert(req, res) {
       let closeTime;
       if (/^\d{4}-\d{2}-\d{2}$/.test(str)) {
         const [y, m, d] = str.split('-').map(Number);
-        closeTime = new Date(y, m - 1, d, 23, 59, 59, 999).getTime();
+        closeTime = Date.UTC(y, m - 1, d, 23, 59, 59, 999);
       } else {
         const parsed = new Date(str);
         if (!isNaN(parsed.getTime())) {
           if (str.includes('T00:00:00') && !str.includes(':01')) {
             const datePart = str.split('T')[0];
             const [y, m, d] = datePart.split('-').map(Number);
-            closeTime = new Date(y, m - 1, d, 23, 59, 59, 999).getTime();
+            closeTime = Date.UTC(y, m - 1, d, 23, 59, 59, 999);
           } else {
             closeTime = parsed.getTime();
           }

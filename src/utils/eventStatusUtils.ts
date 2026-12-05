@@ -1,10 +1,37 @@
 import { Event } from '../types';
 
 /**
+ * Parses a registration close date/timestamp into an epoch ms timestamp.
+ * Date-only values (YYYY-MM-DD or midnight ISO strings like YYYY-MM-DDT00:00:00.000Z)
+ * remain open for the entire calendar day and expire only after 23:59:59.999 local time.
+ */
+function parseCloseEndTimestamp(closesAt?: string | null): number {
+  if (!closesAt || typeof closesAt !== 'string') return NaN;
+  const trimmed = closesAt.trim();
+  if (!trimmed) return NaN;
+
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    const [year, month, day] = trimmed.split('-').map(Number);
+    return new Date(year, month - 1, day, 23, 59, 59, 999).getTime();
+  }
+
+  const parsed = new Date(trimmed);
+  if (isNaN(parsed.getTime())) return NaN;
+
+  if (trimmed.includes('T00:00:00') && !trimmed.includes(':01')) {
+    const datePart = trimmed.split('T')[0];
+    const [year, month, day] = datePart.split('-').map(Number);
+    return new Date(year, month - 1, day, 23, 59, 59, 999).getTime();
+  }
+
+  return parsed.getTime();
+}
+
+/**
  * Checks whether an event's registration is currently closed.
  * Automatically handles:
- * 1. Explicit status ('closed')
- * 2. Auto-close when registration_closes_at date/time has passed (e.g. tomorrow end of day or specified date)
+ * 1. Explicit status ('closed' / 'archived' / registration_status === 'closed')
+ * 2. Auto-close strictly AFTER registration_closes_at date ends (after 23:59:59.999 of that date)
  * 3. Max capacity limit reached
  */
 export const isEventRegistrationClosed = (
@@ -18,34 +45,10 @@ export const isEventRegistrationClosed = (
     return true;
   }
 
-  // 2. Auto-close if registration_closes_at date has passed
-  const closesAt = event.settings?.registration_closes_at;
-  if (closesAt && typeof closesAt === 'string' && closesAt.trim() !== '') {
-    const trimmed = closesAt.trim();
-    let closeTimestamp: number;
-
-    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
-      // Date only (e.g. "2026-09-16"): closes at end of that day (23:59:59.999 local time)
-      const [year, month, day] = trimmed.split('-').map(Number);
-      closeTimestamp = new Date(year, month - 1, day, 23, 59, 59, 999).getTime();
-    } else {
-      const parsed = new Date(trimmed);
-      if (!isNaN(parsed.getTime())) {
-        if (trimmed.includes('T00:00:00') && !trimmed.includes(':01')) {
-          const datePart = trimmed.split('T')[0];
-          const [year, month, day] = datePart.split('-').map(Number);
-          closeTimestamp = new Date(year, month - 1, day, 23, 59, 59, 999).getTime();
-        } else {
-          closeTimestamp = parsed.getTime();
-        }
-      } else {
-        closeTimestamp = NaN;
-      }
-    }
-
-    if (!isNaN(closeTimestamp) && Date.now() > closeTimestamp) {
-      return true;
-    }
+  // 2. Auto-close strictly after registration_closes_at date has ended
+  const closeTimestamp = parseCloseEndTimestamp(event.settings?.registration_closes_at);
+  if (!isNaN(closeTimestamp) && Date.now() > closeTimestamp) {
+    return true;
   }
 
   // 3. Check capacity limit if set
@@ -80,20 +83,9 @@ export const getEventClosedReason = (
   }
 
   const closesAt = event.settings?.registration_closes_at;
-  if (closesAt && typeof closesAt === 'string' && closesAt.trim() !== '') {
-    const trimmed = closesAt.trim();
-    let closeTimestamp: number;
-    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
-      const [year, month, day] = trimmed.split('-').map(Number);
-      closeTimestamp = new Date(year, month - 1, day, 23, 59, 59, 999).getTime();
-    } else {
-      const parsed = new Date(trimmed);
-      closeTimestamp = !isNaN(parsed.getTime()) ? parsed.getTime() : NaN;
-    }
-
-    if (!isNaN(closeTimestamp) && Date.now() > closeTimestamp) {
-      return `Registration closed on ${trimmed.split('T')[0]}.`;
-    }
+  const closeTimestamp = parseCloseEndTimestamp(closesAt);
+  if (!isNaN(closeTimestamp) && Date.now() > closeTimestamp && closesAt) {
+    return `Registration closed after ${closesAt.trim().split('T')[0]}.`;
   }
 
   const maxCap = event.settings?.max_registrations;
