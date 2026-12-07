@@ -29,7 +29,7 @@ export const WizardSettingsScreen: React.FC = () => {
   const settings = wizardDraft.settings || {
     registration_opens_at: new Date().toISOString().split('T')[0],
     registration_closes_at: '',
-    max_registrations: 500,
+    max_registrations: null,
     require_payment: false,
     after_registration: 'ticket',
     send_email_confirmation: true,
@@ -40,7 +40,9 @@ export const WizardSettingsScreen: React.FC = () => {
     consent_text: ''
   };
 
-  const [isCustomCap, setIsCustomCap] = useState(![100, 250, 500, 1000].includes(settings.max_registrations || 0));
+  const [isCustomCap, setIsCustomCap] = useState(
+    Boolean(settings.max_registrations && settings.max_registrations > 0 && ![100, 250, 500, 1000].includes(settings.max_registrations))
+  );
 
   const handleUpdateSettings = (key: string, value: any) => {
     updateWizardDraft({
@@ -170,15 +172,32 @@ export const WizardSettingsScreen: React.FC = () => {
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <label className="block text-xs font-bold text-[#101B33]">
-                    Maximum Registrations (Seat Cap)
+                    Maximum Registrations (Optional Seat Cap)
                   </label>
                   <span className="text-xs font-bold text-[#1463FF] bg-[#F0F5FF] px-2.5 py-0.5 rounded-md border border-[#1463FF]/20">
-                    {settings.max_registrations ? `${settings.max_registrations.toLocaleString()} Seats Allowed` : 'No Limit'}
+                    {settings.max_registrations && settings.max_registrations > 0
+                      ? `${settings.max_registrations.toLocaleString()} Seats Allowed`
+                      : 'Unlimited (No Seat Cap)'}
                   </span>
                 </div>
                 
-                {/* 5-Option Selector (4 Presets + Custom Button) */}
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                {/* 6-Option Selector (No Limit + 4 Presets + Custom Button) */}
+                <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsCustomCap(false);
+                      handleUpdateSettings('max_registrations', null);
+                    }}
+                    className={`h-10 rounded-xl text-xs font-bold border transition-all cursor-pointer flex items-center justify-center ${
+                      !isCustomCap && (!settings.max_registrations || settings.max_registrations <= 0)
+                        ? 'bg-[#F0F5FF] border-[#1463FF] text-[#1463FF] shadow-2xs ring-2 ring-[#1463FF]/20'
+                        : 'bg-white border-[#DCE5F0] text-slate-700 hover:bg-slate-50 hover:border-slate-300'
+                    }`}
+                  >
+                    <span>No Limit</span>
+                  </button>
+
                   {[100, 250, 500, 1000].map((cap) => {
                     const isSelected = settings.max_registrations === cap && !isCustomCap;
                     return (
@@ -204,8 +223,8 @@ export const WizardSettingsScreen: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setIsCustomCap(true)}
-                    className={`col-span-2 sm:col-span-1 h-10 rounded-xl text-xs sm:text-sm font-bold border transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
-                      isCustomCap || ![100, 250, 500, 1000].includes(settings.max_registrations || 0)
+                    className={`h-10 rounded-xl text-xs font-bold border transition-all cursor-pointer flex items-center justify-center gap-1 ${
+                      isCustomCap || (settings.max_registrations != null && settings.max_registrations > 0 && ![100, 250, 500, 1000].includes(settings.max_registrations))
                         ? 'bg-[#F0F5FF] border-[#1463FF] text-[#1463FF] shadow-2xs ring-2 ring-[#1463FF]/20'
                         : 'bg-white border-[#DCE5F0] text-slate-700 hover:bg-slate-50 hover:border-slate-300'
                     }`}
@@ -216,7 +235,7 @@ export const WizardSettingsScreen: React.FC = () => {
                 </div>
 
                 {/* Customized Field Box with Steppers */}
-                {(isCustomCap || ![100, 250, 500, 1000].includes(settings.max_registrations || 0)) && (
+                {(isCustomCap || (settings.max_registrations != null && settings.max_registrations > 0 && ![100, 250, 500, 1000].includes(settings.max_registrations))) && (
                   <div className="bg-[#F8FAFC] border border-[#DCE5F0] rounded-xl p-3.5 space-y-2.5 animate-fade-in">
                     <div className="flex items-center justify-between">
                       <label className="text-[11.5px] font-bold text-slate-800 flex items-center gap-1.5">

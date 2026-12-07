@@ -162,8 +162,8 @@ export const EventsListScreen: React.FC = () => {
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
         {filteredEvents.map((evt) => {
           const regCount = registrations.filter(r => r.event_id === evt.id).length;
-          const maxCap = evt.settings?.max_registrations || 150;
-          const capPercent = Math.min(100, Math.round((regCount / maxCap) * 100));
+          const maxCap = evt.settings?.max_registrations && evt.settings.max_registrations > 0 ? evt.settings.max_registrations : null;
+          const capPercent = maxCap ? Math.min(100, Math.round((regCount / maxCap) * 100)) : 0;
 
           return (
             <div 
@@ -360,21 +360,27 @@ export const EventsListScreen: React.FC = () => {
                   <span className="truncate">{evt.venue || 'Online / Virtual'}</span>
                 </div>
 
-                {/* Capacity Progress Bar */}
-                <div className="space-y-1 pt-1">
-                  <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500">
-                    <span>Capacity: {regCount}/{maxCap}</span>
-                    <span>{capPercent}% filled</span>
+                {/* Capacity Progress Bar (only when a seat limit is configured) */}
+                {maxCap ? (
+                  <div className="space-y-1 pt-1">
+                    <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500">
+                      <span>Capacity: {regCount}/{maxCap}</span>
+                      <span>{capPercent}% filled</span>
+                    </div>
+                    <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                      <div 
+                        className={`h-full rounded-full transition-all duration-500 ${
+                          capPercent >= 90 ? 'bg-rose-500' : capPercent >= 60 ? 'bg-amber-500' : 'bg-blue-600'
+                        }`}
+                        style={{ width: `${capPercent}%` }}
+                      />
+                    </div>
                   </div>
-                  <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                    <div 
-                      className={`h-full rounded-full transition-all duration-500 ${
-                        capPercent >= 90 ? 'bg-rose-500' : capPercent >= 60 ? 'bg-amber-500' : 'bg-blue-600'
-                      }`}
-                      style={{ width: `${capPercent}%` }}
-                    />
+                ) : (
+                  <div className="pt-1 text-[11px] font-semibold text-slate-500">
+                    Open Registrations • {regCount} registered
                   </div>
-                </div>
+                )}
               </div>
 
               {/* Card Actions Footer */}

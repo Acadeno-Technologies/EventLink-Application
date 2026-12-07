@@ -328,7 +328,7 @@ export const EventProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       settings: {
         registration_opens_at: new Date().toISOString(),
         registration_closes_at: '',
-        max_registrations: 100,
+        max_registrations: null,
         require_payment: false,
         after_registration: 'ticket',
         send_email_confirmation: true,
@@ -747,7 +747,7 @@ export const EventProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       settings: {
         registration_opens_at: new Date().toISOString(),
         registration_closes_at: '',
-        max_registrations: 100,
+        max_registrations: null,
         require_payment: false,
         after_registration: 'ticket',
         send_email_confirmation: true,
@@ -826,7 +826,7 @@ export const EventProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       form_schema: wizardDraft.form_schema || [],
       theme: wizardDraft.theme || themePresets.workshop,
       settings: wizardDraft.settings || {
-        max_registrations: 100,
+        max_registrations: null,
         require_payment: false,
         after_registration: 'ticket',
         send_email_confirmation: true,
@@ -901,7 +901,7 @@ export const EventProvider: React.FC<{ children: ReactNode }> = ({ children }) =
         banner_url: wizardDraft.banner_url || wizardDraft.theme?.banner_url || 'https://images.unsplash.com/photo-1540575467063-178a50c2df87?w=1200&auto=format&fit=crop&q=80',
       },
       settings: wizardDraft.settings || {
-        max_registrations: 100,
+        max_registrations: null,
         require_payment: false,
         after_registration: 'ticket',
         send_email_confirmation: true,

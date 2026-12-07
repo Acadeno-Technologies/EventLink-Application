@@ -215,7 +215,7 @@ function mapEvent(row, syncStats) {
     settings: {
       registration_opens_at: toIso(row.registration_opens_at) || '',
       registration_closes_at: toIso(row.registration_closes_at) || '',
-      max_registrations: row.max_registrations || 100,
+      max_registrations: row.max_registrations != null && row.max_registrations > 0 ? Number(row.max_registrations) : null,
       require_payment: !!row.require_payment,
       payment_amount: row.payment_amount != null ? Number(row.payment_amount) : undefined,
       after_registration: row.after_registration || 'ticket',
@@ -319,6 +319,11 @@ async function upsertEvent(event) {
   const startTimeValue = event.start_time ? String(event.start_time).trim() : null;
   const endTimeValue = event.end_time ? String(event.end_time).trim() : null;
 
+  const rawMaxReg = event.settings?.max_registrations !== undefined
+    ? event.settings.max_registrations
+    : event.max_participants;
+  const maxRegistrations = (typeof rawMaxReg === 'number' && rawMaxReg > 0) ? rawMaxReg : null;
+
   const saved = await prisma.event.upsert({
     where: { id: eventUuid },
     update: {
@@ -343,7 +348,7 @@ async function upsertEvent(event) {
       registration_closes_at: (event.settings?.registration_closes_at || event.registration_deadline)
         ? new Date(event.settings?.registration_closes_at || event.registration_deadline)
         : null,
-      max_registrations: event.settings?.max_registrations ?? event.max_participants ?? 100,
+      max_registrations: maxRegistrations,
       require_payment: !!event.settings?.require_payment,
       payment_amount: event.settings?.require_payment ? event.settings.payment_amount ?? 499 : null,
       spin_enabled: event.spin_enabled !== undefined ? Boolean(event.spin_enabled) : (existingEvent?.spin_enabled ?? true),
@@ -376,7 +381,7 @@ async function upsertEvent(event) {
       registration_closes_at: (event.settings?.registration_closes_at || event.registration_deadline)
         ? new Date(event.settings?.registration_closes_at || event.registration_deadline)
         : null,
-      max_registrations: event.settings?.max_registrations ?? event.max_participants ?? 100,
+      max_registrations: maxRegistrations,
       require_payment: !!event.settings?.require_payment,
       payment_amount: event.settings?.require_payment ? event.settings.payment_amount ?? 499 : null,
       spin_enabled: event.spin_enabled !== undefined ? Boolean(event.spin_enabled) : true,

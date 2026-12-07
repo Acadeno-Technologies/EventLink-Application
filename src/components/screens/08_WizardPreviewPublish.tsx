@@ -397,11 +397,13 @@ export const WizardPreviewPublishScreen: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Seats Reserved Bar */}
-                  <div className="px-3.5 py-2 bg-white border-b border-slate-100 flex items-center justify-between text-[11px]">
-                    <span className="font-semibold text-slate-600">Seats Reserved:</span>
-                    <span className="font-bold text-emerald-600">0 of {wizardDraft.settings?.max_registrations || 100}</span>
-                  </div>
+                  {/* Seats Reserved Bar (only shown when a seat limit is configured) */}
+                  {wizardDraft.settings?.max_registrations != null && wizardDraft.settings.max_registrations > 0 && (
+                    <div className="px-3.5 py-2 bg-white border-b border-slate-100 flex items-center justify-between text-[11px]">
+                      <span className="font-semibold text-slate-600">Seats Reserved:</span>
+                      <span className="font-bold text-emerald-600">0 of {wizardDraft.settings.max_registrations}</span>
+                    </div>
+                  )}
 
                   {/* Registration Form Body */}
                   <div 
