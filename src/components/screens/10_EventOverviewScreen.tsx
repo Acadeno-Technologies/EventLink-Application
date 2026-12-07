@@ -114,7 +114,7 @@ export const EventOverviewScreen: React.FC = () => {
     <AdminLayout
       activeNav="events"
       pageTitle={evt.name}
-      pageSubtitle={`${evt.venue || 'Virtual'} • ${evt.start_date} (${evt.start_time || '10:00 AM'})`}
+      pageSubtitle={[evt.venue || 'Virtual', evt.start_date, evt.start_time].filter(Boolean).join(' • ')}
       headerAction={
         <div className="flex items-center gap-2 flex-wrap">
           {/* Status Badge */}
@@ -313,7 +313,11 @@ export const EventOverviewScreen: React.FC = () => {
               <div className="p-3.5 rounded-xl bg-slate-50/70 border border-slate-200/60 space-y-1">
                 <span className="text-slate-400 font-bold uppercase text-[10px]">Venue & Timing</span>
                 <div className="font-semibold text-slate-800">
-                  {evt.venue} • {evt.start_date} ({evt.start_time || '10:00 AM'})
+                  {[
+                    evt.venue || 'Virtual',
+                    evt.start_date || null,
+                    evt.start_time ? `(${evt.start_time}${evt.end_time ? ` - ${evt.end_time}` : ''})` : null
+                  ].filter(Boolean).join(' • ')}
                 </div>
               </div>
 

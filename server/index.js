@@ -38,7 +38,7 @@ function mapEventStatus(status) {
 }
 
 function dateOnly(value) {
-  if (!value) return new Date().toISOString().slice(0, 10);
+  if (!value) return null;
   const text = typeof value === 'string' ? value : new Date(value).toISOString();
   return text.slice(0, 10);
 }
@@ -178,10 +178,10 @@ function mapEvent(row, syncStats) {
     college_name: row.college_name || '',
     department: row.department || '',
     category: row.category || '',
-    start_date: dateOnly(row.start_date),
-    end_date: dateOnly(row.end_date || row.start_date),
-    start_time: row.start_time || '10:00 AM',
-    end_time: row.end_time || '1:00 PM',
+    start_date: row.start_date ? dateOnly(row.start_date) : '',
+    end_date: row.end_date ? dateOnly(row.end_date) : (row.start_date ? dateOnly(row.start_date) : ''),
+    start_time: row.start_time || '',
+    end_time: row.end_time || '',
     status: row.status || 'draft',
     registration_status: row.registration_status || (row.status === 'closed' || row.status === 'archived' ? 'closed' : 'open'),
     google_sheet_id: row.google_sheet_id || null,
@@ -297,6 +297,13 @@ async function upsertEvent(event) {
   const eventName = event.name || event.event_name || 'Untitled Event';
   const description = event.short_description ?? event.description ?? '';
 
+  const rawStartDate = dateOnly(event.start_date || event.event_date);
+  const rawEndDate = dateOnly(event.end_date || event.start_date || event.event_date);
+  const startDateValue = rawStartDate ? new Date(rawStartDate) : null;
+  const endDateValue = rawEndDate ? new Date(rawEndDate) : null;
+  const startTimeValue = event.start_time ? String(event.start_time).trim() : null;
+  const endTimeValue = event.end_time ? String(event.end_time).trim() : null;
+
   const saved = await prisma.event.upsert({
     where: { id: eventUuid },
     update: {
@@ -309,10 +316,10 @@ async function upsertEvent(event) {
       college_name: event.college_name ?? existingEvent?.college_name ?? null,
       department: event.department ?? existingEvent?.department ?? null,
       category: event.category ?? existingEvent?.category ?? null,
-      start_date: new Date(dateOnly(event.start_date || event.event_date)),
-      end_date: new Date(dateOnly(event.end_date || event.start_date || event.event_date)),
-      start_time: event.start_time || '10:00 AM',
-      end_time: event.end_time || '1:00 PM',
+      start_date: startDateValue,
+      end_date: endDateValue,
+      start_time: startTimeValue,
+      end_time: endTimeValue,
       status,
       registration_status: registrationStatus,
       registration_opens_at: event.settings?.registration_opens_at
@@ -337,10 +344,10 @@ async function upsertEvent(event) {
       college_name: event.college_name ?? null,
       department: event.department ?? null,
       category: event.category ?? null,
-      start_date: new Date(dateOnly(event.start_date || event.event_date)),
-      end_date: new Date(dateOnly(event.end_date || event.start_date || event.event_date)),
-      start_time: event.start_time || '10:00 AM',
-      end_time: event.end_time || '1:00 PM',
+      start_date: startDateValue,
+      end_date: endDateValue,
+      start_time: startTimeValue,
+      end_time: endTimeValue,
       status,
       registration_status: registrationStatus,
       registration_opens_at: event.settings?.registration_opens_at

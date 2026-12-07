@@ -51,7 +51,11 @@ export const EventsListScreen: React.FC = () => {
     return matchesTab && matchesSearch;
   }).sort((a, b) => {
     if (sortBy === 'name') return a.name.localeCompare(b.name);
-    if (sortBy === 'date_asc') return new Date(a.start_date).getTime() - new Date(b.start_date).getTime();
+    if (sortBy === 'date_asc') {
+      const aTime = a.start_date ? new Date(a.start_date).getTime() : Number.MAX_SAFE_INTEGER;
+      const bTime = b.start_date ? new Date(b.start_date).getTime() : Number.MAX_SAFE_INTEGER;
+      return aTime - bTime;
+    }
     if (sortBy === 'registrations') {
       const aCount = registrations.filter(r => r.event_id === a.id).length;
       const bCount = registrations.filter(r => r.event_id === b.id).length;
@@ -339,7 +343,11 @@ export const EventsListScreen: React.FC = () => {
                 <div className="flex items-center justify-between text-xs text-slate-500">
                   <div className="flex items-center gap-1.5">
                     <Calendar className="w-3.5 h-3.5 text-blue-600" />
-                    <span className="font-medium">{new Date(evt.start_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span>
+                    <span className="font-medium">
+                      {evt.start_date
+                        ? new Date(evt.start_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+                        : 'Flexible Date'}
+                    </span>
                   </div>
                   <div className="flex items-center gap-1.5 font-semibold text-slate-700">
                     <Users className="w-3.5 h-3.5 text-indigo-600" />

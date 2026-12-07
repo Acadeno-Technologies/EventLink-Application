@@ -424,10 +424,17 @@ export const PublicRegistrationScreen: React.FC = () => {
           </h1>
 
           <div className="space-y-1.5 text-xs text-white/90">
-            <div className="flex items-center gap-2">
-              <Calendar className="w-4 h-4 shrink-0 text-white/80" />
-              <span className="font-medium">{evt.start_date} • {evt.start_time || '10:00 AM'} - {evt.end_time || '1:00 PM'}</span>
-            </div>
+            {(evt.start_date || evt.start_time) && (
+              <div className="flex items-center gap-2">
+                <Calendar className="w-4 h-4 shrink-0 text-white/80" />
+                <span className="font-medium">
+                  {[
+                    evt.start_date || null,
+                    evt.start_time ? `${evt.start_time}${evt.end_time ? ` - ${evt.end_time}` : ''}` : null,
+                  ].filter(Boolean).join(' • ')}
+                </span>
+              </div>
+            )}
             <a
               href="https://share.google/DUvnFnW6buz6xdoAZ"
               target="_blank"

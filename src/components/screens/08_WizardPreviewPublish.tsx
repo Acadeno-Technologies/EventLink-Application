@@ -52,7 +52,7 @@ export const WizardPreviewPublishScreen: React.FC = () => {
     { id: 'f_phone', type: 'phone', label: 'Mobile Number', placeholder: 'Enter Mobile Number', required: true },
   ];
 
-  const hasBasicInfo = Boolean(wizardDraft.name && wizardDraft.start_date && wizardDraft.venue);
+  const hasBasicInfo = Boolean(wizardDraft.name && wizardDraft.venue);
   const isReadyToPublish = true;
 
   const currentBanner = wizardDraft.banner_url || wizardDraft.theme?.banner_url || 'https://images.unsplash.com/photo-1540575467063-178a50c2df87?w=800';
@@ -379,10 +379,17 @@ export const WizardPreviewPublishScreen: React.FC = () => {
                     </h4>
                     
                     <div className="space-y-0.5 text-white/90 text-[11px] font-medium">
-                      <div className="flex items-center gap-1.5">
-                        <Calendar className="w-3 h-3 shrink-0" />
-                        <span className="truncate">{wizardDraft.start_date || '2026-09-11'} | {wizardDraft.start_time || '10:00 AM'} - {wizardDraft.end_time || '1:00 PM'}</span>
-                      </div>
+                      {(wizardDraft.start_date || wizardDraft.start_time) && (
+                        <div className="flex items-center gap-1.5">
+                          <Calendar className="w-3 h-3 shrink-0" />
+                          <span className="truncate">
+                            {[
+                              wizardDraft.start_date || null,
+                              wizardDraft.start_time ? `${wizardDraft.start_time}${wizardDraft.end_time ? ` - ${wizardDraft.end_time}` : ''}` : null,
+                            ].filter(Boolean).join(' | ')}
+                          </span>
+                        </div>
+                      )}
                       <div className="flex items-center gap-1.5">
                         <MapPin className="w-3 h-3 shrink-0" />
                         <span className="truncate">{wizardDraft.venue || 'ACADENO Conference Hall'}</span>

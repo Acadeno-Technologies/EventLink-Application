@@ -254,7 +254,7 @@ export const PublishConfirmationScreen: React.FC = () => {
                   className="text-xs text-slate-300 hover:text-white underline decoration-slate-500 hover:decoration-white mt-1 truncate w-full px-1 block transition-colors"
                   title="Click to view location on Google Maps"
                 >
-                  {activeEvent?.venue || 'Acadeno Office'} • {activeEvent?.start_date || '2026-09-11'}
+                  {[activeEvent?.venue || 'Acadeno Office', activeEvent?.start_date || null].filter(Boolean).join(' • ')}
                 </a>
 
                 {/* Scan Pill */}

@@ -105,8 +105,8 @@ model Event {
   college_name          String?
   department            String?
   category              String?
-  start_date            DateTime       @db.Date
-  end_date              DateTime       @db.Date
+  start_date            DateTime?      @db.Date
+  end_date              DateTime?      @db.Date
   start_time            String?
   end_time              String?
   status                EventStatus    @default(draft)

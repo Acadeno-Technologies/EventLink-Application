@@ -336,11 +336,18 @@ export const RegistrationSuccessScreen: React.FC = () => {
 
           {/* Event Date & Venue Info Box */}
           <div className="bg-white rounded-2xl p-3.5 sm:p-4 border border-blue-100/90 shadow-2xs space-y-2 text-xs text-[#10244A] text-left">
-            <div className="flex items-center gap-2 font-bold text-slate-800">
-              <Calendar className="w-4 h-4 text-[#1769FF] shrink-0" />
-              <span>{evt.start_date || '2026-09-30'} • {evt.start_time || '10:00 AM'}{evt.end_time ? ` - ${evt.end_time}` : ''}</span>
-            </div>
-            <div className="border-t border-slate-100 pt-2">
+            {(evt.start_date || evt.start_time) && (
+              <div className="flex items-center gap-2 font-bold text-slate-800">
+                <Calendar className="w-4 h-4 text-[#1769FF] shrink-0" />
+                <span>
+                  {[
+                    evt.start_date || null,
+                    evt.start_time ? `${evt.start_time}${evt.end_time ? ` - ${evt.end_time}` : ''}` : null,
+                  ].filter(Boolean).join(' • ')}
+                </span>
+              </div>
+            )}
+            <div className={(evt.start_date || evt.start_time) ? 'border-t border-slate-100 pt-2' : ''}>
               <a
                 href="https://share.google/DUvnFnW6buz6xdoAZ"
                 target="_blank"

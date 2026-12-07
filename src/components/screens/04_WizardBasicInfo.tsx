@@ -98,7 +98,6 @@ export const WizardBasicInfoScreen: React.FC = () => {
 
   const isFormValid = Boolean(
     wizardDraft.name?.trim() && 
-    wizardDraft.start_date && 
     wizardDraft.venue?.trim()
   );
 
@@ -244,17 +243,27 @@ export const WizardBasicInfoScreen: React.FC = () => {
             
             {/* Event Date (50%) */}
             <div className="sm:col-span-6">
-              <label className="text-[11.5px] font-bold text-[#071A33] mb-1 flex items-center gap-1.5">
-                <Calendar className="w-3.5 h-3.5 text-[#1463FF]" />
-                <span>Event Date</span>
-                <span className="text-[#E5484D] font-bold">*</span>
-              </label>
+              <div className="flex items-center justify-between mb-1">
+                <label className="text-[11.5px] font-bold text-[#071A33] flex items-center gap-1.5">
+                  <Calendar className="w-3.5 h-3.5 text-[#1463FF]" />
+                  <span>Event Date</span>
+                  <span className="text-[10.5px] text-slate-400 font-semibold">(Optional)</span>
+                </label>
+                {wizardDraft.start_date && (
+                  <button
+                    type="button"
+                    onClick={() => updateWizardDraft({ start_date: '', end_date: '' })}
+                    className="text-[10.5px] font-semibold text-slate-400 hover:text-rose-600 cursor-pointer"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
               <div className="relative">
                 <Calendar className="w-3.5 h-3.5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="date"
-                  required
-                  value={wizardDraft.start_date || '2026-09-11'}
+                  value={wizardDraft.start_date || ''}
                   onChange={(e) => updateWizardDraft({ start_date: e.target.value, end_date: e.target.value })}
                   onBlur={handleBlur}
                   className="w-full h-10 pl-9 pr-3 bg-white border border-[#DCE5F0] rounded-xl text-xs sm:text-[13px] text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1463FF]/15 focus:border-[#1463FF] transition-all font-medium cursor-pointer"
@@ -267,11 +276,24 @@ export const WizardBasicInfoScreen: React.FC = () => {
               <div className="flex items-center justify-between mb-1">
                 <label className="text-[11.5px] font-bold text-[#071A33] flex items-center gap-1.5">
                   <Clock className="w-3.5 h-3.5 text-[#1463FF]" />
-                  <span>Time Range (Start & End)</span>
+                  <span>Time Range (Optional)</span>
                 </label>
-                <span className="text-[11px] font-bold text-[#1463FF] bg-[#EFF6FF] px-2 py-0.5 rounded-md border border-blue-100 font-mono">
-                  {wizardDraft.start_time || '10:00 AM'} – {wizardDraft.end_time || '01:00 PM'}
-                </span>
+                <div className="flex items-center gap-2">
+                  {(wizardDraft.start_time || wizardDraft.end_time) && (
+                    <button
+                      type="button"
+                      onClick={() => updateWizardDraft({ start_time: '', end_time: '' })}
+                      className="text-[10.5px] font-semibold text-slate-400 hover:text-rose-600 cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                  )}
+                  <span className="text-[11px] font-bold text-[#1463FF] bg-[#EFF6FF] px-2 py-0.5 rounded-md border border-blue-100 font-mono">
+                    {wizardDraft.start_time || wizardDraft.end_time
+                      ? `${wizardDraft.start_time || 'Start'} – ${wizardDraft.end_time || 'End'}`
+                      : 'Not set'}
+                  </span>
+                </div>
               </div>
               <div className="grid grid-cols-2 gap-2.5">
                 {/* Start Time Picker */}
@@ -279,11 +301,9 @@ export const WizardBasicInfoScreen: React.FC = () => {
                   <input
                     type="time"
                     aria-label="Event Start Time"
-                    value={format12to24(wizardDraft.start_time || '10:00 AM')}
+                    value={wizardDraft.start_time ? format12to24(wizardDraft.start_time) : ''}
                     onChange={(e) => {
-                      if (e.target.value) {
-                        updateWizardDraft({ start_time: format24to12(e.target.value) });
-                      }
+                      updateWizardDraft({ start_time: e.target.value ? format24to12(e.target.value) : '' });
                     }}
                     onBlur={handleBlur}
                     className="w-full h-10 px-3 bg-white border border-[#DCE5F0] rounded-xl text-xs sm:text-[13px] text-slate-900 font-medium focus:outline-none focus:ring-2 focus:ring-[#1463FF]/15 focus:border-[#1463FF] transition-all cursor-pointer"
@@ -296,11 +316,9 @@ export const WizardBasicInfoScreen: React.FC = () => {
                   <input
                     type="time"
                     aria-label="Event End Time"
-                    value={format12to24(wizardDraft.end_time || '01:00 PM')}
+                    value={wizardDraft.end_time ? format12to24(wizardDraft.end_time) : ''}
                     onChange={(e) => {
-                      if (e.target.value) {
-                        updateWizardDraft({ end_time: format24to12(e.target.value) });
-                      }
+                      updateWizardDraft({ end_time: e.target.value ? format24to12(e.target.value) : '' });
                     }}
                     onBlur={handleBlur}
                     className="w-full h-10 px-3 bg-white border border-[#DCE5F0] rounded-xl text-xs sm:text-[13px] text-slate-900 font-medium focus:outline-none focus:ring-2 focus:ring-[#1463FF]/15 focus:border-[#1463FF] transition-all cursor-pointer"
@@ -452,7 +470,7 @@ export const WizardBasicInfoScreen: React.FC = () => {
             <div className="w-4 h-4 rounded-full bg-amber-100 flex items-center justify-center shrink-0">
               <AlertCircle className="w-3 h-3 text-amber-600" />
             </div>
-            <span>Please specify the <strong>Event Name</strong>, <strong>Date</strong>, and <strong>Venue</strong> to proceed to Form Builder.</span>
+            <span>Please specify the <strong>Event Name</strong> and <strong>Venue</strong> to proceed to Form Builder. Date and Time are optional.</span>
           </div>
 
           {/* Compact Wizard Footer Actions */}

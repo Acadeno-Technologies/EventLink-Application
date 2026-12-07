@@ -661,10 +661,17 @@ export const WizardThemeBuilderScreen: React.FC = () => {
                     </h4>
 
                     <div className="space-y-0.5 text-white/90 text-[10.5px] font-medium">
-                      <div className="flex items-center gap-1.5">
-                        <Calendar className="w-3 h-3 shrink-0" />
-                        <span className="truncate">{wizardDraft.start_date || '2026-09-11'} | {wizardDraft.start_time || '10:30 AM - 1:00 PM'}</span>
-                      </div>
+                      {(wizardDraft.start_date || wizardDraft.start_time) && (
+                        <div className="flex items-center gap-1.5">
+                          <Calendar className="w-3 h-3 shrink-0" />
+                          <span className="truncate">
+                            {[
+                              wizardDraft.start_date || null,
+                              wizardDraft.start_time ? `${wizardDraft.start_time}${wizardDraft.end_time ? ` - ${wizardDraft.end_time}` : ''}` : null,
+                            ].filter(Boolean).join(' | ')}
+                          </span>
+                        </div>
+                      )}
                       <div className="flex items-center gap-1.5">
                         <MapPin className="w-3 h-3 shrink-0" />
                         <span className="truncate">{wizardDraft.venue || 'https://www.google.com/maps?sca_esv=c13...'}</span>
