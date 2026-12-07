@@ -14,6 +14,7 @@ datasource db {
 enum Role {
   super_admin
   event_manager
+  marketing
   staff
 }
 
@@ -71,6 +72,9 @@ model Organization {
   created_at    DateTime  @default(now()) @db.Timestamptz
   users         User[]
   events        Event[]
+  courses       Course[]
+  spin_configs  SpinCampaignConfig[]
+  spin_options  SpinDiscountOption[]
   audit_logs    AuditLog[]
 
   @@map("organizations")
@@ -119,6 +123,9 @@ model Event {
   google_sheet_id       String?
   google_sheet_url      String?
   google_sheet_error    String?
+  spin_enabled          Boolean        @default(true)
+  after_registration    String         @default("ticket")
+  redirect_url          String?
   created_by            String         @db.Uuid
   creator               User           @relation("EventCreator", fields: [created_by], references: [id])
   created_at            DateTime       @default(now()) @db.Timestamptz
@@ -127,6 +134,9 @@ model Event {
   form                  EventForm?
   theme                 EventTheme?
   registrations         Registration[]
+  spin_config           SpinCampaignConfig?
+  spin_options          SpinDiscountOption[]
+  spin_results          SpinResult[]
 
   @@unique([org_id, slug])
   @@map("events")
@@ -162,6 +172,9 @@ model Registration {
   event_id                 String             @db.Uuid
   event                    Event              @relation(fields: [event_id], references: [id], onDelete: Cascade)
   registration_code        String             @unique
+  course_id                String?            @db.Uuid
+  course                   Course?            @relation(fields: [course_id], references: [id], onDelete: SetNull)
+  course_name              String?
   student_name             String?
   email                    String?
   normalized_email         String?
@@ -179,6 +192,7 @@ model Registration {
   google_sheet_sync_status SheetSyncStatus    @default(PENDING)
   google_sheet_synced_at   DateTime?          @db.Timestamptz
   google_sheet_error       String?
+  spin_result              SpinResult?
   documents                RegistrationDocument[]
   notifications            NotificationLog[]
   payments                 Payment[]
@@ -240,4 +254,95 @@ model AuditLog {
   created_at    DateTime     @default(now()) @db.Timestamptz
 
   @@map("audit_logs")
+}
+
+model Course {
+  id               String               @id @default(uuid()) @db.Uuid
+  org_id           String               @db.Uuid
+  organization     Organization         @relation(fields: [org_id], references: [id], onDelete: Cascade)
+  name             String
+  slug             String               @unique
+  original_fee     Decimal              @db.Decimal(10, 2)
+  is_active        Boolean              @default(true)
+  spin_enabled     Boolean              @default(true)
+  created_at       DateTime             @default(now()) @db.Timestamptz
+  updated_at       DateTime             @updatedAt @db.Timestamptz
+  registrations    Registration[]
+  discount_options SpinDiscountOption[]
+  spin_results     SpinResult[]
+
+  @@map("courses")
+}
+
+model SpinCampaignConfig {
+  id                 String       @id @default(uuid()) @db.Uuid
+  org_id             String       @db.Uuid
+  organization       Organization @relation(fields: [org_id], references: [id], onDelete: Cascade)
+  event_id           String?      @unique @db.Uuid
+  event              Event?       @relation(fields: [event_id], references: [id], onDelete: Cascade)
+  is_enabled         Boolean      @default(true)
+  google_sheet_id    String?
+  google_sheet_url   String?
+  google_sheet_error String?
+  created_at         DateTime     @default(now()) @db.Timestamptz
+  updated_at         DateTime     @updatedAt @db.Timestamptz
+
+  @@map("spin_campaign_configs")
+}
+
+model SpinDiscountOption {
+  id                  String       @id @default(uuid()) @db.Uuid
+  org_id              String       @db.Uuid
+  organization        Organization @relation(fields: [org_id], references: [id], onDelete: Cascade)
+  event_id            String?      @db.Uuid
+  event               Event?       @relation(fields: [event_id], references: [id], onDelete: Cascade)
+  course_id           String?      @db.Uuid
+  course              Course?      @relation(fields: [course_id], references: [id], onDelete: Cascade)
+  label               String
+  discount_percentage Int
+  probability_weight  Decimal      @db.Decimal(6, 2) @default(10)
+  is_enabled          Boolean      @default(true)
+  max_winners         Int?
+  color               String?
+  sort_order          Int          @default(0)
+  created_at          DateTime     @default(now()) @db.Timestamptz
+  updated_at          DateTime     @updatedAt @db.Timestamptz
+
+  @@index([event_id, course_id])
+  @@map("spin_discount_options")
+}
+
+model SpinResult {
+  id                          String          @id @default(uuid()) @db.Uuid
+  registration_id             String          @unique @db.Uuid
+  registration                Registration    @relation(fields: [registration_id], references: [id], onDelete: Cascade)
+  event_id                    String          @db.Uuid
+  event                       Event           @relation(fields: [event_id], references: [id], onDelete: Cascade)
+  user_id                     String?         @db.Uuid
+  course_id                   String?         @db.Uuid
+  course                      Course?         @relation(fields: [course_id], references: [id], onDelete: SetNull)
+  course_name                 String
+  original_course_fee         Decimal         @db.Decimal(10, 2)
+  winning_discount_percentage Int
+  discount_amount             Decimal         @db.Decimal(10, 2)
+  final_course_fee            Decimal         @db.Decimal(10, 2)
+  amount_saved                Decimal         @db.Decimal(10, 2)
+  spin_status                 String          @default("completed")
+  spin_timestamp              DateTime        @default(now()) @db.Timestamptz
+  coupon_code                 String          @unique
+  offer_status                String          @default("active")
+  lead_status                 String          @default("New")
+  assigned_executive          String?
+  last_contacted_date         DateTime?       @db.Date
+  next_followup_date          DateTime?       @db.Date
+  marketing_remarks           String?
+  google_sheet_sync_status    SheetSyncStatus @default(PENDING)
+  google_sheet_synced_at      DateTime?       @db.Timestamptz
+  google_sheet_error          String?
+
+  @@index([event_id])
+  @@index([course_id])
+  @@index([lead_status])
+  @@index([google_sheet_sync_status])
+  @@map("spin_results")
 }

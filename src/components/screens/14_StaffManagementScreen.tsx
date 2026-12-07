@@ -214,6 +214,7 @@ export const StaffManagementScreen: React.FC = () => {
                         >
                           <option value="super_admin">Super Admin</option>
                           <option value="event_manager">Event Manager</option>
+                          <option value="marketing">Marketing Team</option>
                           <option value="staff">Staff</option>
                         </select>
 
@@ -371,6 +372,7 @@ export const StaffManagementScreen: React.FC = () => {
                   >
                     <option value="super_admin">Super Admin (Full Access)</option>
                     <option value="event_manager">Event Manager (Create & Manage)</option>
+                    <option value="marketing">Marketing Team (Leads & Follow-up)</option>
                     <option value="staff">Staff (Check-in & View)</option>
                   </select>
                 </div>

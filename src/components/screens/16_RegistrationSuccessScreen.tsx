@@ -24,6 +24,7 @@ export const RegistrationSuccessScreen: React.FC = () => {
   const { 
     selectedRegistration, 
     selectedEvent, 
+    events,
     registrations, 
     setScreen, 
     showToast, 
@@ -79,7 +80,8 @@ export const RegistrationSuccessScreen: React.FC = () => {
     responses: {}
   };
 
-  const evt = selectedEvent || {
+  const matchedEvt = events.find(e => e.id === reg.event_id) || (reg as any).event || selectedEvent;
+  const evt = matchedEvt || {
     id: 'evt-01',
     name: 'Python FullStack',
     venue: 'Acadeno Research & Innovation Centre, First Floor, Kottakkal Arya Vaidyasala Building, Kallai Rd, Palayam, Kozhikode',
@@ -87,8 +89,10 @@ export const RegistrationSuccessScreen: React.FC = () => {
     end_date: '2026-09-30',
     start_time: '10:00 AM',
     end_time: '1:00 PM',
-    short_description: 'Python FullStack Event Registration Pass.'
+    short_description: 'Python FullStack Event Registration Pass.',
+    settings: { after_registration: 'ticket' as const }
   };
+  const isMessageOnly = evt.settings?.after_registration === 'message';
 
   const resp = (reg.responses || {}) as Record<string, any>;
   const attendeeName = (reg.name && reg.name !== 'Participant Pass')
@@ -288,10 +292,12 @@ export const RegistrationSuccessScreen: React.FC = () => {
           </div>
 
           <h2 className="text-[26px] font-extrabold text-[#10244A] font-sans tracking-tight leading-snug">
-            Registration Successful!
+            {isMessageOnly ? 'Completed Successfully!' : 'Registration Successful!'}
           </h2>
           <p className="text-xs sm:text-sm text-[#6E80A3] font-medium">
-            You have successfully registered for the event.
+            {isMessageOnly
+              ? `Your registration for ${evt.name} has been completed successfully.`
+              : 'You have successfully registered for the event.'}
           </p>
         </div>
 
@@ -311,28 +317,32 @@ export const RegistrationSuccessScreen: React.FC = () => {
             </div>
           </div>
 
-          {/* Dotted Divider */}
-          <div className="border-b border-dashed border-blue-200/90" />
+          {!isMessageOnly && (
+            <>
+              {/* Dotted Divider */}
+              <div className="border-b border-dashed border-blue-200/90" />
 
-          {/* Large Centered Scannable QR Code */}
-          <div className="pt-1">
-            <div className="p-3.5 bg-white rounded-2xl inline-block shadow-sm border border-slate-100">
-              {qrUrl ? (
-                <img 
-                  src={qrUrl} 
-                  alt="Entry QR Pass" 
-                  className="w-40 h-40 sm:w-44 sm:h-44 mx-auto object-contain rounded-lg" 
-                />
-              ) : (
-                <div className="w-40 h-40 sm:w-44 sm:h-44 flex items-center justify-center text-slate-300">
-                  <QrCode className="w-14 h-14 animate-pulse" />
+              {/* Large Centered Scannable QR Code */}
+              <div className="pt-1">
+                <div className="p-3.5 bg-white rounded-2xl inline-block shadow-sm border border-slate-100">
+                  {qrUrl ? (
+                    <img 
+                      src={qrUrl} 
+                      alt="Entry QR Pass" 
+                      className="w-40 h-40 sm:w-44 sm:h-44 mx-auto object-contain rounded-lg" 
+                    />
+                  ) : (
+                    <div className="w-40 h-40 sm:w-44 sm:h-44 flex items-center justify-center text-slate-300">
+                      <QrCode className="w-14 h-14 animate-pulse" />
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
-            <p className="text-[11px] font-medium text-[#6E80A3] mt-2.5">
-              Scan at the entrance desk for instant check-in
-            </p>
-          </div>
+                <p className="text-[11px] font-medium text-[#6E80A3] mt-2.5">
+                  Scan at the entrance desk for instant check-in
+                </p>
+              </div>
+            </>
+          )}
 
           {/* Event Date & Venue Info Box */}
           <div className="bg-white rounded-2xl p-3.5 sm:p-4 border border-blue-100/90 shadow-2xs space-y-2 text-xs text-[#10244A] text-left">
@@ -365,50 +375,52 @@ export const RegistrationSuccessScreen: React.FC = () => {
 
         </div>
 
-        {/* 4. Action Buttons */}
-        <div className="space-y-2.5 no-print pt-1">
-          
-          {/* Primary Action Button: Add to Calendar (.ICS) */}
-          <button
-            type="button"
-            onClick={handleAddToCalendar}
-            className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-[#1769FF] via-[#0066FF] to-[#1769FF] hover:from-[#0055FF] hover:to-[#004AD6] text-white font-bold text-xs sm:text-sm shadow-md shadow-blue-500/25 hover:shadow-blue-500/35 flex items-center justify-center gap-2 transition-all cursor-pointer"
-          >
-            <CalendarPlus className="w-4 h-4" />
-            <span>Add to Calendar (.ICS)</span>
-          </button>
-
-          {/* Secondary 3 Buttons Grid: Download, Print, Share */}
-          <div className="grid grid-cols-3 gap-2.5">
+        {/* 4. Action Buttons (shown only in QR Pass mode) */}
+        {!isMessageOnly && (
+          <div className="space-y-2.5 no-print pt-1">
+            
+            {/* Primary Action Button: Add to Calendar (.ICS) */}
             <button
               type="button"
-              onClick={handleDownloadTicket}
-              className="py-2.5 px-3 rounded-xl bg-white hover:bg-slate-50 text-[#10244A] border border-blue-100/90 text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-2xs"
+              onClick={handleAddToCalendar}
+              className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-[#1769FF] via-[#0066FF] to-[#1769FF] hover:from-[#0055FF] hover:to-[#004AD6] text-white font-bold text-xs sm:text-sm shadow-md shadow-blue-500/25 hover:shadow-blue-500/35 flex items-center justify-center gap-2 transition-all cursor-pointer"
             >
-              <Download className="w-3.5 h-3.5 text-slate-600" />
-              <span>Download</span>
+              <CalendarPlus className="w-4 h-4" />
+              <span>Add to Calendar (.ICS)</span>
             </button>
 
-            <button
-              type="button"
-              onClick={handlePrint}
-              className="py-2.5 px-3 rounded-xl bg-white hover:bg-slate-50 text-[#10244A] border border-blue-100/90 text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-2xs"
-            >
-              <Printer className="w-3.5 h-3.5 text-slate-600" />
-              <span>Print</span>
-            </button>
+            {/* Secondary 3 Buttons Grid: Download, Print, Share */}
+            <div className="grid grid-cols-3 gap-2.5">
+              <button
+                type="button"
+                onClick={handleDownloadTicket}
+                className="py-2.5 px-3 rounded-xl bg-white hover:bg-slate-50 text-[#10244A] border border-blue-100/90 text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-2xs"
+              >
+                <Download className="w-3.5 h-3.5 text-slate-600" />
+                <span>Download</span>
+              </button>
 
-            <button
-              type="button"
-              onClick={handleShare}
-              className="py-2.5 px-3 rounded-xl bg-white hover:bg-slate-50 text-[#10244A] border border-blue-100/90 text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-2xs"
-            >
-              <Share2 className="w-3.5 h-3.5 text-slate-600" />
-              <span>Share</span>
-            </button>
+              <button
+                type="button"
+                onClick={handlePrint}
+                className="py-2.5 px-3 rounded-xl bg-white hover:bg-slate-50 text-[#10244A] border border-blue-100/90 text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-2xs"
+              >
+                <Printer className="w-3.5 h-3.5 text-slate-600" />
+                <span>Print</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleShare}
+                className="py-2.5 px-3 rounded-xl bg-white hover:bg-slate-50 text-[#10244A] border border-blue-100/90 text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-2xs"
+              >
+                <Share2 className="w-3.5 h-3.5 text-slate-600" />
+                <span>Share</span>
+              </button>
+            </div>
+
           </div>
-
-        </div>
+        )}
 
         {/* 5. Bottom Navigation Link */}
         <div className="pt-3 border-t border-slate-100 no-print text-center">

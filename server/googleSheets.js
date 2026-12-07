@@ -16,6 +16,30 @@ export const SHEET_HEADERS = [
   'Registration Status',
 ];
 
+export const SPIN_SHEET_TAB_NAME = 'Spin & Win Leads';
+
+export const SPIN_SHEET_HEADERS = [
+  'Registration ID',
+  'Student Name',
+  'Phone Number',
+  'Email',
+  'Event Name',
+  'Course Name',
+  'Original Course Fee',
+  'Discount Percentage Won',
+  'Discount Amount',
+  'Final Course Fee',
+  'Amount Saved',
+  'Spin Status',
+  'Spin Date and Time',
+  'Coupon/Offer Code',
+  'Lead Status',
+  'Assigned Marketing Executive',
+  'Last Contacted Date',
+  'Next Follow-up Date',
+  'Marketing Remarks',
+];
+
 let customClientFactory = null;
 
 /**
@@ -162,19 +186,17 @@ export function buildSpreadsheetTitle(eventName) {
 }
 
 /**
- * Creates a dedicated Google Spreadsheet for an event inside GOOGLE_DRIVE_FOLDER_ID,
- * writes the required A-K header row, and grants access to GOOGLE_ADMIN_EMAIL if configured.
+ * Shared helper that creates a spreadsheet inside GOOGLE_DRIVE_FOLDER_ID (if configured),
+ * renames the first tab, writes headers into Row 1, and grants private writer access to GOOGLE_ADMIN_EMAIL.
  */
-export async function createEventSpreadsheet(event) {
+async function createStructuredSpreadsheet({ title, tabName, headers, lastColumnLetter }) {
   const { folderId, adminEmail } = getGoogleConfig();
   const { sheets, drive } = await getGoogleClients();
-  const title = buildSpreadsheetTitle(event.name);
 
   let spreadsheetId = null;
   let spreadsheetUrl = null;
 
   if (folderId) {
-    // Verify the designated folder is accessible to the service account first
     await withExponentialBackoff(
       () =>
         drive.files.get({
@@ -207,7 +229,7 @@ export async function createEventSpreadsheet(event) {
         sheets.spreadsheets.create({
           requestBody: {
             properties: { title },
-            sheets: [{ properties: { title: SHEET_TAB_NAME } }],
+            sheets: [{ properties: { title: tabName } }],
           },
           fields: 'spreadsheetId, spreadsheetUrl',
         }),
@@ -218,7 +240,6 @@ export async function createEventSpreadsheet(event) {
     spreadsheetUrl = createdSheet.data.spreadsheetUrl || `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit`;
   }
 
-  // Ensure first sheet is named SHEET_TAB_NAME and formatted cleanly (best-effort)
   try {
     const meta = await withExponentialBackoff(
       () =>
@@ -230,7 +251,7 @@ export async function createEventSpreadsheet(event) {
     );
 
     const firstSheet = meta?.data?.sheets?.[0]?.properties;
-    if (firstSheet && firstSheet.title !== SHEET_TAB_NAME) {
+    if (firstSheet && firstSheet.title !== tabName) {
       await withExponentialBackoff(
         () =>
           sheets.spreadsheets.batchUpdate({
@@ -241,7 +262,7 @@ export async function createEventSpreadsheet(event) {
                   updateSheetProperties: {
                     properties: {
                       sheetId: firstSheet.sheetId,
-                      title: SHEET_TAB_NAME,
+                      title: tabName,
                       gridProperties: { frozenRowCount: 1 },
                     },
                     fields: 'title,gridProperties.frozenRowCount',
@@ -257,27 +278,25 @@ export async function createEventSpreadsheet(event) {
     console.warn('[Google Sheets] Non-fatal sheet tab formatting notice:', metaErr.message);
   }
 
-  // Write the A-K column headers into Row 1
   await withExponentialBackoff(
     () =>
       sheets.spreadsheets.values.update({
         spreadsheetId,
-        range: `'${SHEET_TAB_NAME}'!A1:K1`,
+        range: `'${tabName}'!A1:${lastColumnLetter}1`,
         valueInputOption: 'RAW',
         requestBody: {
-          values: [SHEET_HEADERS],
+          values: [headers],
         },
       }),
     { context: 'Initialize Spreadsheet Headers' }
   );
 
-  // Bold header row (best-effort)
   try {
     const meta = await sheets.spreadsheets.get({
       spreadsheetId,
       fields: 'sheets.properties(sheetId,title)',
     });
-    const targetSheet = meta?.data?.sheets?.find((s) => s.properties?.title === SHEET_TAB_NAME) || meta?.data?.sheets?.[0];
+    const targetSheet = meta?.data?.sheets?.find((s) => s.properties?.title === tabName) || meta?.data?.sheets?.[0];
     if (targetSheet?.properties?.sheetId !== undefined) {
       await sheets.spreadsheets.batchUpdate({
         spreadsheetId,
@@ -306,7 +325,6 @@ export async function createEventSpreadsheet(event) {
     // Non-fatal styling error
   }
 
-  // Grant access to designated admin email (never public)
   if (adminEmail) {
     try {
       await withExponentialBackoff(
@@ -332,6 +350,31 @@ export async function createEventSpreadsheet(event) {
     spreadsheetId,
     spreadsheetUrl,
   };
+}
+
+/**
+ * Creates a dedicated Google Spreadsheet for an event inside GOOGLE_DRIVE_FOLDER_ID,
+ * writes the required A-K header row, and grants access to GOOGLE_ADMIN_EMAIL if configured.
+ */
+export async function createEventSpreadsheet(event) {
+  return createStructuredSpreadsheet({
+    title: buildSpreadsheetTitle(event.name),
+    tabName: SHEET_TAB_NAME,
+    headers: SHEET_HEADERS,
+    lastColumnLetter: 'K',
+  });
+}
+
+/**
+ * Creates the dedicated Spin & Win Leads Google Spreadsheet with 19 columns (A-S).
+ */
+export async function createSpinCampaignSpreadsheet(title = 'Spin & Win Leads – Campaign') {
+  return createStructuredSpreadsheet({
+    title,
+    tabName: SPIN_SHEET_TAB_NAME,
+    headers: SPIN_SHEET_HEADERS,
+    lastColumnLetter: 'S',
+  });
 }
 
 function formatRegistrationRow(event, registration) {
@@ -421,6 +464,128 @@ export async function appendRegistrationToSheet(event, registration) {
 
   return {
     alreadyPresent: false,
+    spreadsheetId,
+    registrationId,
+  };
+}
+
+function formatSpinLeadRow(spinResult, registration, event) {
+  const resp = registration?.responses || {};
+  const registrationId = registration?.registration_code || registration?.id || spinResult.registration_id;
+  const studentName = registration?.student_name || resp.name || resp.f_name || 'Participant';
+  const phoneNumber = registration?.phone_number || resp.phone || resp.f_phone || '';
+  const email = registration?.email || resp.email || resp.f_email || '';
+  const eventName = event?.name || '';
+  const courseName = spinResult.course_name || registration?.course_name || '';
+  const originalFee = Number(spinResult.original_course_fee || 0);
+  const discountPct = Number(spinResult.winning_discount_percentage || 0);
+  const discountAmount = Number(spinResult.discount_amount || 0);
+  const finalFee = Number(spinResult.final_course_fee || 0);
+  const amountSaved = Number(spinResult.amount_saved ?? discountAmount);
+  const spinStatus = spinResult.spin_status || 'completed';
+  const spinTimestamp = spinResult.spin_timestamp
+    ? new Date(spinResult.spin_timestamp).toISOString()
+    : new Date().toISOString();
+  const couponCode = spinResult.coupon_code || '';
+  const leadStatus = spinResult.lead_status || 'New';
+  const assignedExec = spinResult.assigned_executive || '';
+  const lastContacted = spinResult.last_contacted_date
+    ? new Date(spinResult.last_contacted_date).toISOString().slice(0, 10)
+    : '';
+  const nextFollowup = spinResult.next_followup_date
+    ? new Date(spinResult.next_followup_date).toISOString().slice(0, 10)
+    : '';
+  const remarks = spinResult.marketing_remarks || '';
+
+  return [
+    String(registrationId),
+    String(studentName),
+    String(phoneNumber),
+    String(email),
+    String(eventName),
+    String(courseName),
+    String(originalFee),
+    `${discountPct}%`,
+    String(discountAmount),
+    String(finalFee),
+    String(amountSaved),
+    String(spinStatus),
+    String(spinTimestamp),
+    String(couponCode),
+    String(leadStatus),
+    String(assignedExec),
+    String(lastContacted),
+    String(nextFollowup),
+    String(remarks),
+  ];
+}
+
+/**
+ * Idempotently inserts or updates a Spin & Win lead row in the Spin & Win Google Sheet.
+ * Matches existing rows by Registration ID in Column A so retries never create duplicates
+ * and marketing lead updates automatically update the existing spreadsheet row.
+ */
+export async function upsertSpinResultToSheet(spreadsheetId, spinResult, registration, event) {
+  if (!spreadsheetId) {
+    throw new Error('Spin & Win Google Spreadsheet ID is not configured.');
+  }
+
+  const { sheets } = await getGoogleClients();
+  const rowValues = formatSpinLeadRow(spinResult, registration, event);
+  const registrationId = rowValues[0];
+
+  const colRes = await withExponentialBackoff(
+    () =>
+      sheets.spreadsheets.values.get({
+        spreadsheetId,
+        range: `'${SPIN_SHEET_TAB_NAME}'!A:A`,
+      }),
+    { context: 'Check Spin Lead Row in Sheet' }
+  );
+
+  const values = colRes?.data?.values || [];
+  const target = String(registrationId).trim().toLowerCase();
+  const existingRowIndex = values.findIndex((r, idx) => idx > 0 && String(r?.[0] || '').trim().toLowerCase() === target);
+
+  if (existingRowIndex >= 1) {
+    const rowNumber = existingRowIndex + 1;
+    await withExponentialBackoff(
+      () =>
+        sheets.spreadsheets.values.update({
+          spreadsheetId,
+          range: `'${SPIN_SHEET_TAB_NAME}'!A${rowNumber}:S${rowNumber}`,
+          valueInputOption: 'USER_ENTERED',
+          requestBody: {
+            values: [rowValues],
+          },
+        }),
+      { context: 'Update Spin Lead Row in Sheet' }
+    );
+
+    return {
+      updated: true,
+      rowNumber,
+      spreadsheetId,
+      registrationId,
+    };
+  }
+
+  await withExponentialBackoff(
+    () =>
+      sheets.spreadsheets.values.append({
+        spreadsheetId,
+        range: `'${SPIN_SHEET_TAB_NAME}'!A:S`,
+        valueInputOption: 'USER_ENTERED',
+        insertDataOption: 'INSERT_ROWS',
+        requestBody: {
+          values: [rowValues],
+        },
+      }),
+    { context: 'Append Spin Lead Row to Sheet' }
+  );
+
+  return {
+    updated: false,
     spreadsheetId,
     registrationId,
   };

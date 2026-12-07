@@ -1,4 +1,4 @@
-export type UserRole = 'super_admin' | 'event_manager' | 'staff';
+export type UserRole = 'super_admin' | 'event_manager' | 'marketing' | 'staff';
 export type UserStatus = 'active' | 'invited' | 'disabled';
 export type EventStatus = 'draft' | 'active' | 'closed' | 'archived';
 export type RegistrationStatus = 'pending' | 'confirmed' | 'cancelled';
@@ -24,7 +24,10 @@ export type ScreenId =
   | '14_staff_management'
   | '15_public_registration'
   | '16_registration_success'
-  | '17_registration_closed';
+  | '17_registration_closed'
+  | '18_spin_win'
+  | '19_spin_campaign'
+  | '20_marketing_leads';
 
 export interface User {
   id: string;
@@ -123,7 +126,7 @@ export interface EventSettings {
   max_registrations?: number | null;
   require_payment: boolean;
   payment_amount?: number;
-  after_registration: 'ticket' | 'redirect';
+  after_registration: 'ticket' | 'message' | 'redirect';
   redirect_url?: string;
   send_email_confirmation: boolean;
   send_whatsapp_confirmation: boolean;
@@ -161,6 +164,7 @@ export interface Event {
   google_sheet_id?: string | null;
   google_sheet_url?: string | null;
   google_sheet_error?: string | null;
+  spin_enabled?: boolean;
   sheet_sync_stats?: EventSheetSyncStats;
   created_by: string;
   created_at: string;
@@ -177,6 +181,8 @@ export interface Registration {
   id: string;
   event_id: string;
   registration_code: string;
+  course_id?: string | null;
+  course_name?: string;
   name: string;
   student_name?: string;
   email: string;
@@ -207,4 +213,81 @@ export interface AuditLog {
   entity_id: string;
   metadata?: Record<string, any>;
   created_at: string;
+}
+
+export type LeadStatus =
+  | 'New'
+  | 'Pending Call'
+  | 'Contacted'
+  | 'Interested'
+  | 'Not Interested'
+  | 'Follow-up Required'
+  | 'Admission Converted'
+  | 'Closed';
+
+export interface Course {
+  id: string;
+  org_id: string;
+  name: string;
+  slug: string;
+  original_fee: number;
+  is_active: boolean;
+  spin_enabled: boolean;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface SpinDiscountOption {
+  id: string;
+  org_id?: string;
+  event_id?: string | null;
+  course_id?: string | null;
+  label: string;
+  discount_percentage: number;
+  probability_weight?: number;
+  is_enabled?: boolean;
+  max_winners?: number | null;
+  current_winners?: number;
+  color?: string;
+  sort_order: number;
+}
+
+export interface SpinCampaignConfig {
+  id: string | null;
+  is_enabled: boolean;
+  google_sheet_id?: string | null;
+  google_sheet_url?: string | null;
+  google_sheet_error?: string | null;
+  googleConfigured?: boolean;
+}
+
+export interface SpinResult {
+  id: string;
+  registration_id: string;
+  registration_code: string;
+  student_name: string;
+  email: string;
+  phone_number: string;
+  event_id: string;
+  event_name: string;
+  user_id?: string | null;
+  course_id?: string | null;
+  course_name: string;
+  original_course_fee: number;
+  winning_discount_percentage: number;
+  discount_amount: number;
+  final_course_fee: number;
+  amount_saved: number;
+  spin_status: string;
+  spin_timestamp: string;
+  coupon_code: string;
+  offer_status: string;
+  lead_status: LeadStatus;
+  assigned_executive?: string;
+  last_contacted_date?: string;
+  next_followup_date?: string;
+  marketing_remarks?: string;
+  google_sheet_sync_status: GoogleSheetSyncStatus;
+  google_sheet_synced_at?: string | null;
+  google_sheet_error?: string | null;
 }

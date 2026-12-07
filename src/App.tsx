@@ -19,6 +19,9 @@ import { StaffManagementScreen } from './components/screens/14_StaffManagementSc
 import { PublicRegistrationScreen } from './components/screens/15_PublicRegistrationScreen';
 import { RegistrationSuccessScreen } from './components/screens/16_RegistrationSuccessScreen';
 import { RegistrationClosedScreen } from './components/screens/17_RegistrationClosedScreen';
+import { SpinAndWinScreen } from './components/screens/18_SpinAndWinScreen';
+import { SpinCampaignScreen } from './components/screens/19_SpinCampaignScreen';
+import { MarketingLeadsScreen } from './components/screens/20_MarketingLeadsScreen';
 
 const MainRouter: React.FC = () => {
   const { currentScreen, setScreen, currentUser, toastMessage } = useEventStore();
@@ -27,7 +30,8 @@ const MainRouter: React.FC = () => {
     '01_login',
     '15_public_registration',
     '16_registration_success',
-    '17_registration_closed'
+    '17_registration_closed',
+    '18_spin_win'
   ];
 
   // If visitor is not authenticated and trying to access an internal admin screen, redirect to login
@@ -77,6 +81,12 @@ const MainRouter: React.FC = () => {
         return <RegistrationSuccessScreen />;
       case '17_registration_closed':
         return <RegistrationClosedScreen />;
+      case '18_spin_win':
+        return <SpinAndWinScreen />;
+      case '19_spin_campaign':
+        return <SpinCampaignScreen />;
+      case '20_marketing_leads':
+        return <MarketingLeadsScreen />;
       default:
         return currentUser ? <DashboardScreen /> : <LoginScreen />;
     }

@@ -1,11 +1,16 @@
 import {
   appendRegistrationToSheet,
   createEventSpreadsheet,
+  createSpinCampaignSpreadsheet,
+  upsertSpinResultToSheet,
   isGoogleConfigured,
 } from './googleSheets.js';
+import { DEFAULT_ORG_ID, GLOBAL_SPIN_CONFIG_ID } from './seedDefaults.js';
 
 const spreadsheetLocks = new Map();
 const registrationLocks = new Map();
+const spinResultLocks = new Map();
+let spinSpreadsheetPromise = null;
 
 let activeTimer = null;
 let cycleInProgress = false;
@@ -186,6 +191,175 @@ export async function syncRegistrationToGoogleSheet(prisma, registrationId) {
 }
 
 /**
+ * Ensures the Spin & Win Leads Google Spreadsheet exists (single sheet for campaign leads).
+ */
+export async function ensureSpinCampaignSpreadsheet(prisma) {
+  if (spinSpreadsheetPromise) return spinSpreadsheetPromise;
+
+  spinSpreadsheetPromise = (async () => {
+    let config = await prisma.spinCampaignConfig.findFirst({
+      where: { org_id: DEFAULT_ORG_ID, event_id: null },
+    });
+
+    if (!config) {
+      config = await prisma.spinCampaignConfig.create({
+        data: {
+          id: GLOBAL_SPIN_CONFIG_ID,
+          org_id: DEFAULT_ORG_ID,
+          event_id: null,
+          is_enabled: true,
+        },
+      });
+    }
+
+    if (config.google_sheet_id && config.google_sheet_url) {
+      return {
+        config,
+        created: false,
+        spreadsheetId: config.google_sheet_id,
+        spreadsheetUrl: config.google_sheet_url,
+      };
+    }
+
+    if (!isGoogleConfigured()) {
+      const msg = 'Google Service Account credentials (GOOGLE_SERVICE_ACCOUNT_JSON) are not configured.';
+      await prisma.spinCampaignConfig.update({
+        where: { id: config.id },
+        data: { google_sheet_error: msg },
+      });
+      return {
+        config: { ...config, google_sheet_error: msg },
+        created: false,
+        error: msg,
+      };
+    }
+
+    try {
+      const { spreadsheetId, spreadsheetUrl } = await createSpinCampaignSpreadsheet('Spin & Win Leads – Campaign');
+      const updated = await prisma.spinCampaignConfig.update({
+        where: { id: config.id },
+        data: {
+          google_sheet_id: spreadsheetId,
+          google_sheet_url: spreadsheetUrl,
+          google_sheet_error: null,
+        },
+      });
+      return {
+        config: updated,
+        created: true,
+        spreadsheetId,
+        spreadsheetUrl,
+      };
+    } catch (error) {
+      const errMsg = error?.message || 'Failed to create Spin & Win Google Spreadsheet.';
+      console.error('[Google Sheets] Spin spreadsheet creation failed:', errMsg);
+      await prisma.spinCampaignConfig.update({
+        where: { id: config.id },
+        data: { google_sheet_error: errMsg },
+      }).catch(() => {});
+      return {
+        config: { ...config, google_sheet_error: errMsg },
+        created: false,
+        error: errMsg,
+      };
+    }
+  })().finally(() => {
+    spinSpreadsheetPromise = null;
+  });
+
+  return spinSpreadsheetPromise;
+}
+
+/**
+ * Synchronizes a SpinResult (and any marketing lead updates) to the 19-column Spin & Win Google Sheet.
+ */
+export async function syncSpinResultToGoogleSheet(prisma, spinResultId, { forceUpdate = false } = {}) {
+  if (!spinResultId) return { status: 'FAILED', error: 'SpinResult ID is required.' };
+
+  if (spinResultLocks.has(spinResultId)) {
+    return spinResultLocks.get(spinResultId);
+  }
+
+  const task = (async () => {
+    const spinResult = await prisma.spinResult.findUnique({
+      where: { id: spinResultId },
+      include: { registration: true, event: true },
+    });
+
+    if (!spinResult) {
+      return { status: 'FAILED', error: `SpinResult ${spinResultId} not found.` };
+    }
+
+    if (spinResult.google_sheet_sync_status === 'SYNCED' && !forceUpdate) {
+      return { status: 'SYNCED', alreadySynced: true };
+    }
+
+    if (!isGoogleConfigured()) {
+      const msg = 'Google Service Account credentials (GOOGLE_SERVICE_ACCOUNT_JSON) are not configured.';
+      await prisma.spinResult.update({
+        where: { id: spinResult.id },
+        data: {
+          google_sheet_sync_status: 'PENDING',
+          google_sheet_error: msg,
+        },
+      }).catch(() => {});
+      return { status: 'PENDING', error: msg };
+    }
+
+    try {
+      const sheetRes = await ensureSpinCampaignSpreadsheet(prisma);
+      if (sheetRes.error || !sheetRes.spreadsheetId) {
+        throw new Error(sheetRes.error || 'Could not create Spin & Win Google Spreadsheet.');
+      }
+
+      const upsertRes = await upsertSpinResultToSheet(
+        sheetRes.spreadsheetId,
+        spinResult,
+        spinResult.registration,
+        spinResult.event
+      );
+      const now = new Date();
+
+      await prisma.spinResult.update({
+        where: { id: spinResult.id },
+        data: {
+          google_sheet_sync_status: 'SYNCED',
+          google_sheet_synced_at: now,
+          google_sheet_error: null,
+        },
+      });
+
+      return {
+        status: 'SYNCED',
+        updated: upsertRes.updated,
+        spreadsheetId: upsertRes.spreadsheetId,
+        syncedAt: now.toISOString(),
+      };
+    } catch (error) {
+      const errMsg = error?.message || 'Spin & Win Google Sheets sync failed.';
+      console.error(`[Google Sheets] Spin sync failed (${spinResult.coupon_code}):`, errMsg);
+      await prisma.spinResult.update({
+        where: { id: spinResult.id },
+        data: {
+          google_sheet_sync_status: 'FAILED',
+          google_sheet_error: errMsg,
+        },
+      }).catch(() => {});
+
+      return {
+        status: 'FAILED',
+        error: errMsg,
+      };
+    }
+  })().finally(() => {
+    spinResultLocks.delete(spinResultId);
+  });
+
+  spinResultLocks.set(spinResultId, task);
+  return task;
+}
+
+/**
  * Retries all events without a spreadsheet and all registrations with PENDING or FAILED sync status.
  */
 export async function runSyncCycle(prisma, { eventId } = {}) {
@@ -210,6 +384,8 @@ export async function runSyncCycle(prisma, { eventId } = {}) {
     eventsFailed: 0,
     registrationsSynced: 0,
     registrationsFailed: 0,
+    spinLeadsSynced: 0,
+    spinLeadsFailed: 0,
   };
 
   try {
@@ -243,6 +419,22 @@ export async function runSyncCycle(prisma, { eventId } = {}) {
       const res = await syncRegistrationToGoogleSheet(prisma, reg.id);
       if (res.status === 'SYNCED') summary.registrationsSynced += 1;
       else summary.registrationsFailed += 1;
+    }
+
+    // 3. Retry unsynchronized Spin & Win leads (PENDING or FAILED)
+    const pendingSpins = await prisma.spinResult.findMany({
+      where: {
+        ...(eventId ? { event_id: eventId } : {}),
+        google_sheet_sync_status: { in: ['PENDING', 'FAILED'] },
+      },
+      orderBy: { spin_timestamp: 'asc' },
+      take: 100,
+    });
+
+    for (const spin of pendingSpins) {
+      const res = await syncSpinResultToGoogleSheet(prisma, spin.id);
+      if (res.status === 'SYNCED') summary.spinLeadsSynced += 1;
+      else summary.spinLeadsFailed += 1;
     }
 
     return summary;

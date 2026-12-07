@@ -9,12 +9,14 @@ import {
   UserCog, 
   LogOut, 
   Menu, 
-  X
+  X,
+  Gift,
+  PhoneCall
 } from 'lucide-react';
 
 interface AdminLayoutProps {
   children: ReactNode;
-  activeNav?: 'dashboard' | 'events' | 'registrations' | 'analytics' | 'staff';
+  activeNav?: 'dashboard' | 'events' | 'registrations' | 'spin_campaign' | 'marketing_leads' | 'analytics' | 'staff';
   pageTitle?: string;
   pageSubtitle?: string;
   headerAction?: ReactNode;
@@ -35,13 +37,19 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
 
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
-  const navItems = [
-    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, screen: '02_dashboard' as const },
-    { id: 'events', label: 'Events', icon: CalendarDays, screen: '03_events_list' as const },
-    { id: 'registrations', label: 'Registrations', icon: Users, screen: '11_registrations' as const },
-    { id: 'analytics', label: 'Analytics', icon: BarChart3, screen: '13_analytics' as const },
-    { id: 'staff', label: 'Staff & Users', icon: UserCog, screen: '14_staff_management' as const },
+  const role = currentUser?.role || 'super_admin';
+
+  const allNavItems = [
+    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, screen: '02_dashboard' as const, roles: ['super_admin', 'event_manager', 'staff'] },
+    { id: 'events', label: 'Events', icon: CalendarDays, screen: '03_events_list' as const, roles: ['super_admin', 'event_manager', 'staff'] },
+    { id: 'registrations', label: 'Registrations', icon: Users, screen: '11_registrations' as const, roles: ['super_admin', 'event_manager', 'staff', 'marketing'] },
+    { id: 'spin_campaign', label: 'Spin & Win', icon: Gift, screen: '19_spin_campaign' as const, roles: ['super_admin', 'event_manager'] },
+    { id: 'marketing_leads', label: 'Marketing Leads', icon: PhoneCall, screen: '20_marketing_leads' as const, roles: ['super_admin', 'event_manager', 'marketing'] },
+    { id: 'analytics', label: 'Analytics', icon: BarChart3, screen: '13_analytics' as const, roles: ['super_admin', 'event_manager'] },
+    { id: 'staff', label: 'Staff & Users', icon: UserCog, screen: '14_staff_management' as const, roles: ['super_admin'] },
   ];
+
+  const navItems = allNavItems.filter((item) => item.roles.includes(role));
 
   return (
     <div className="min-h-screen bg-[#F5F8FC] flex flex-col md:flex-row text-slate-900 antialiased font-sans selection:bg-blue-500 selection:text-white">

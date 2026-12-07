@@ -1,4 +1,4 @@
-import { Event, Registration } from '../types';
+import { Course, Event, LeadStatus, Registration, SpinCampaignConfig, SpinDiscountOption, SpinResult } from '../types';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -155,5 +155,182 @@ export async function retryRegistrationSyncRemote(
   return apiRequest('/api/registrations/retry-sync', {
     method: 'POST',
     body: JSON.stringify(eventId ? { event_id: eventId } : {}),
+  });
+}
+
+// Spin & Win, Course Catalog & Marketing Leads API Helpers
+export async function fetchCoursesRemote(includeAll = false): Promise<{ data: Course[] | null; error: any }> {
+  return apiRequest<Course[]>(`/api/courses${includeAll ? '?all=true' : ''}`);
+}
+
+export async function fetchPublicSpinConfigRemote(
+  eventId?: string,
+  courseId?: string
+): Promise<{ data: { isEnabled: boolean; courses: Course[]; options: SpinDiscountOption[] } | null; error: any }> {
+  const params = new URLSearchParams();
+  if (eventId) params.set('event_id', eventId);
+  if (courseId) params.set('course_id', courseId);
+  const qs = params.toString();
+  return apiRequest(`/api/spin/config/public${qs ? `?${qs}` : ''}`);
+}
+
+export async function fetchSpinSessionRemote(key: string): Promise<{
+  data: {
+    isEnabled: boolean;
+    alreadySpun: boolean;
+    registration: any;
+    course: Course | null;
+    courses: Course[];
+    spinResult: SpinResult | null;
+    wheelOptions: SpinDiscountOption[];
+  } | null;
+  error: any;
+}> {
+  return apiRequest(`/api/spin/session/${encodeURIComponent(key)}`);
+}
+
+export async function executeSpinRemote(payload: {
+  registration_id?: string;
+  registration_code?: string;
+  course_id?: string;
+}): Promise<{
+  data: {
+    ok: boolean;
+    spinResult: SpinResult;
+    wheelOptions: SpinDiscountOption[];
+    selectedOptionIndex: number;
+  } | null;
+  error: any;
+}> {
+  return apiRequest('/api/spin/execute', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function selectSpinCourseRemote(payload: {
+  registration_id?: string;
+  registration_code?: string;
+  course_id: string;
+}): Promise<{ data: { ok: boolean; spinResult: SpinResult } | null; error: any }> {
+  return apiRequest('/api/spin/course', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function fetchSpinAdminOverviewRemote(): Promise<{
+  data: {
+    config: SpinCampaignConfig;
+    courses: Course[];
+    options: SpinDiscountOption[];
+    results: SpinResult[];
+    stats: {
+      totalSpins: number;
+      totalOriginalValue: number;
+      totalDiscountGiven: number;
+      totalFinalValue: number;
+      syncedCount: number;
+      pendingCount: number;
+      failedCount: number;
+      convertedCount: number;
+    };
+  } | null;
+  error: any;
+}> {
+  return apiRequest('/api/spin/admin/overview');
+}
+
+export async function updateSpinGlobalConfigRemote(is_enabled: boolean): Promise<{ data: SpinCampaignConfig | null; error: any }> {
+  return apiRequest('/api/spin/admin/config', {
+    method: 'PUT',
+    body: JSON.stringify({ is_enabled }),
+  });
+}
+
+export async function createCourseRemote(payload: Partial<Course>): Promise<{ data: Course | null; error: any }> {
+  return apiRequest('/api/spin/admin/courses', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateCourseRemote(id: string, payload: Partial<Course>): Promise<{ data: Course | null; error: any }> {
+  return apiRequest(`/api/spin/admin/courses/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deleteCourseRemote(id: string): Promise<{ data: { success: boolean } | null; error: any }> {
+  return apiRequest(`/api/spin/admin/courses/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
+export async function createSpinOptionRemote(payload: Partial<SpinDiscountOption>): Promise<{ data: SpinDiscountOption | null; error: any }> {
+  return apiRequest('/api/spin/admin/options', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateSpinOptionRemote(id: string, payload: Partial<SpinDiscountOption>): Promise<{ data: SpinDiscountOption | null; error: any }> {
+  return apiRequest(`/api/spin/admin/options/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deleteSpinOptionRemote(id: string): Promise<{ data: { success: boolean } | null; error: any }> {
+  return apiRequest(`/api/spin/admin/options/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
+export async function retrySpinSheetSyncRemote(): Promise<{
+  data: { ok: boolean; skipped?: boolean; reason?: string; error?: string; synced?: number; failed?: number; spreadsheetUrl?: string | null } | null;
+  error: any;
+}> {
+  return apiRequest('/api/spin/retry-sync', { method: 'POST' });
+}
+
+export async function fetchMarketingLeadsRemote(filters?: {
+  course_id?: string;
+  discount?: string;
+  lead_status?: string;
+  from?: string;
+  to?: string;
+  q?: string;
+}): Promise<{
+  data: {
+    leads: SpinResult[];
+    courses: Course[];
+    sheetUrl: string | null;
+    leadStatuses: LeadStatus[];
+  } | null;
+  error: any;
+}> {
+  const params = new URLSearchParams();
+  if (filters?.course_id) params.set('course_id', filters.course_id);
+  if (filters?.discount) params.set('discount', filters.discount);
+  if (filters?.lead_status) params.set('lead_status', filters.lead_status);
+  if (filters?.from) params.set('from', filters.from);
+  if (filters?.to) params.set('to', filters.to);
+  if (filters?.q) params.set('q', filters.q);
+  const qs = params.toString();
+  return apiRequest(`/api/marketing/leads${qs ? `?${qs}` : ''}`);
+}
+
+export async function updateMarketingLeadRemote(
+  id: string,
+  payload: {
+    lead_status?: LeadStatus;
+    assigned_executive?: string;
+    last_contacted_date?: string;
+    next_followup_date?: string;
+    marketing_remarks?: string;
+    offer_status?: string;
+  }
+): Promise<{ data: SpinResult | null; error: any }> {
+  return apiRequest(`/api/marketing/leads/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
   });
 }

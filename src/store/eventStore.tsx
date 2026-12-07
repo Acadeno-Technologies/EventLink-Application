@@ -129,7 +129,7 @@ interface EventContextType {
   logout: () => void;
   updateEvent: (eventId: string, updates: Partial<Event>) => Promise<void>;
   deleteEvent: (eventId: string) => Promise<boolean>;
-  submitRegistration: (eventId: string, formData: { name: string; email: string; phone: string; responses: Record<string, any>; source?: string }) => Promise<Registration>;
+  submitRegistration: (eventId: string, formData: { name: string; email: string; phone: string; responses: Record<string, any>; source?: string; course_id?: string; course_name?: string }) => Promise<Registration>;
   updateRegistration: (regId: string, updates: Partial<Registration>) => Promise<void>;
   deleteRegistration: (regId: string) => Promise<void>;
   cleanDuplicateRegistrations: () => Promise<number>;
@@ -153,6 +153,9 @@ export const EventProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       const params = new URLSearchParams(window.location.search);
       if (params.get('event') || params.get('e') || params.get('event_id')) {
         return '15_public_registration';
+      }
+      if (params.get('spin')) {
+        return '18_spin_win';
       }
       if (params.get('code') || params.get('ticket') || params.get('reg')) {
         return '16_registration_success';
@@ -480,6 +483,21 @@ export const EventProvider: React.FC<{ children: ReactNode }> = ({ children }) =
         const codeParam = params.get('code') || params.get('ticket') || params.get('reg');
         const screenParam = params.get('screen') as ScreenId | null;
 
+        const spinParam = params.get('spin');
+        if (spinParam) {
+          const cleanSpinCode = spinParam.trim();
+          const foundReg = registrations.find(r =>
+            r.registration_code.toLowerCase() === cleanSpinCode.toLowerCase() ||
+            r.id.toLowerCase() === cleanSpinCode.toLowerCase()
+          );
+          if (foundReg) {
+            setSelectedRegistrationId(foundReg.id);
+            setSelectedEventId(foundReg.event_id);
+          }
+          setCurrentScreen('18_spin_win');
+          return;
+        }
+
         if (codeParam) {
           const cleanCode = codeParam.trim();
           const foundReg = registrations.find(r => 
@@ -648,7 +666,7 @@ export const EventProvider: React.FC<{ children: ReactNode }> = ({ children }) =
           if (!exists) return [...prev, loggedInUser];
           return prev.map(u => u.email.toLowerCase() === cleanEmail ? { ...u, ...loggedInUser } : u);
         });
-        setScreen('02_dashboard');
+        setScreen(loggedInUser.role === 'marketing' ? '20_marketing_leads' : '02_dashboard');
         showToast(`Welcome back, ${loggedInUser.name}!`);
         return { success: true };
       }
@@ -685,7 +703,7 @@ export const EventProvider: React.FC<{ children: ReactNode }> = ({ children }) =
 
     setCurrentUser(user);
     setCurrentRole(user.role);
-    setScreen('02_dashboard');
+    setScreen(user.role === 'marketing' ? '20_marketing_leads' : '02_dashboard');
     showToast(`Welcome back, ${user.name}!`);
     return { success: true };
   };
@@ -975,7 +993,7 @@ export const EventProvider: React.FC<{ children: ReactNode }> = ({ children }) =
 
   const submitRegistration = async (
     eventId: string,
-    formData: { name: string; email: string; phone: string; responses: Record<string, any>; source?: string }
+    formData: { name: string; email: string; phone: string; responses: Record<string, any>; source?: string; course_id?: string; course_name?: string }
   ): Promise<Registration> => {
     let targetEvt = events.find(e => e.id === eventId || e.slug === eventId);
     if (!targetEvt && selectedEvent) {
@@ -1020,6 +1038,8 @@ export const EventProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       id: generateUUID(),
       event_id: finalEventId,
       registration_code: '', // Left blank so backend PostgreSQL assigns verified unique sequence ID
+      course_id: formData.course_id || null,
+      course_name: formData.course_name || '',
       name: formData.name,
       email: formData.email,
       phone: formData.phone,

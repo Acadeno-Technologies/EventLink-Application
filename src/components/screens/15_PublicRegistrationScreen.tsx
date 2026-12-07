@@ -1,10 +1,10 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { useEventStore } from '../../store/eventStore';
+import { fetchPublicSpinConfigRemote } from '../../utils/supabaseClient';
 import { 
   Calendar, 
   MapPin, 
   Clock, 
-  Sparkles, 
   ArrowRight, 
   ArrowLeft,
   LayoutDashboard,
@@ -36,6 +36,18 @@ export const PublicRegistrationScreen: React.FC = () => {
   const isSubmittingRef = useRef(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [existingDuplicateReg, setExistingDuplicateReg] = useState<Registration | null>(null);
+  const [spinCampaignEnabled, setSpinCampaignEnabled] = useState<boolean>(false);
+
+  useEffect(() => {
+    let active = true;
+    const eventIdForConfig = selectedEvent?.id;
+    fetchPublicSpinConfigRemote(eventIdForConfig).then(({ data }) => {
+      if (!active || !data) return;
+      const eventSpinAllowed = selectedEvent?.spin_enabled !== false;
+      setSpinCampaignEnabled(Boolean(data.isEnabled && eventSpinAllowed));
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [selectedEvent?.id, selectedEvent?.spin_enabled]);
 
   // If initial event is loading from cloud, display smooth loading skeleton instead of flashing fallback
   if (isEventLoading && !selectedEvent) {
@@ -117,23 +129,96 @@ export const PublicRegistrationScreen: React.FC = () => {
     return f.type === 'email' || f.id === 'f_email' || /email|mail/i.test(f.label || '');
   };
 
-  const GMAIL_TYPOS = ['gma.com', 'gm.cm', 'gm.com', 'gmai.com', 'gamil.com', 'gmaill.com', 'gmai.co', 'gmail.cm', 'gmal.com', 'gmaul.com', 'gmaio.com', 'gmai.in', 'gma.in', 'gmail.c', 'gmai.org'];
-  const YAHOO_TYPOS = ['yaho.com', 'yaho.co', 'yahoo.cm', 'yhoo.com', 'yaho.in'];
-  const OUTLOOK_TYPOS = ['outlok.com', 'outloo.com', 'outllok.com', 'hotmial.com', 'hotmai.com'];
+  const GMAIL_TYPOS = new Set([
+    'gma.com', 'gm.cm', 'gm.com', 'gmai.com', 'gamil.com', 'gmaill.com', 'gmial.com', 'gmal.com',
+    'gmaul.com', 'gmaio.com', 'gmali.com', 'gnail.com', 'gmil.com', 'gemail.com', 'gimail.com',
+    'gmai.co', 'gmail.cm', 'gmail.co', 'gmail.cok', 'gmail.con', 'gmail.comm', 'gmail.om',
+    'gmail.ceo', 'gmail.c', 'gmai.in', 'gma.in', 'gmai.org', 'gmail.ocm', 'gmail.vom', 'gmail.xom'
+  ]);
+  const YAHOO_TYPOS = new Set([
+    'yaho.com', 'yaho.co', 'yahoo.cm', 'yahoo.co', 'yahoo.con', 'yahoo.cok', 'yahoo.ceo',
+    'yhoo.com', 'yaho.in', 'yahho.com', 'yaoo.com'
+  ]);
+  const OUTLOOK_TYPOS = new Set([
+    'outlok.com', 'outloo.com', 'outllok.com', 'outlook.cm', 'outlook.co', 'outlook.con',
+    'outlook.cok', 'outlook.ceo', 'outlok.in'
+  ]);
+  const HOTMAIL_TYPOS = new Set([
+    'hotmial.com', 'hotmai.com', 'hotmal.com', 'hotmail.cm', 'hotmail.co', 'hotmail.con',
+    'hotmail.cok', 'hotmail.ceo'
+  ]);
 
   const VALID_TLDS = new Set([
-    'com', 'in', 'org', 'net', 'edu', 'gov', 'io', 'ai', 'co', 'me', 'tech', 'dev', 'app', 'info', 
-    'biz', 'online', 'store', 'site', 'agency', 'global', 'co.in', 'ac.in', 'gov.in', 'net.in', 
-    'org.in', 'res.in', 'ernet.in', 'us', 'uk', 'ca', 'au', 'de', 'fr', 'sg', 'ae', 'nz', 'eu'
+    'com', 'in', 'org', 'net', 'edu', 'gov', 'io', 'ai', 'co', 'me', 'tech', 'dev', 'app', 'info',
+    'biz', 'online', 'store', 'site', 'agency', 'global', 'pro', 'name', 'xyz', 'cloud', 'club',
+    'academy', 'institute', 'college', 'school', 'studio', 'design', 'digital', 'solutions',
+    'services', 'systems', 'center', 'group', 'team', 'work', 'world', 'asia',
+    'co.in', 'ac.in', 'edu.in', 'gov.in', 'net.in', 'org.in', 'res.in', 'ernet.in', 'nic.in', 'gen.in', 'ind.in',
+    'us', 'uk', 'co.uk', 'ac.uk', 'org.uk', 'ca', 'au', 'com.au', 'de', 'fr', 'sg', 'com.sg', 'ae', 'nz', 'eu',
+    'jp', 'nl', 'ch', 'se', 'it', 'es', 'br', 'pk', 'bd', 'lk', 'my', 'ph', 'id', 'sa', 'qa', 'om', 'kw', 'bh'
   ]);
 
   const validateEmailWithDetails = (emailStr: string): { isValid: boolean; errorMsg?: string; suggestion?: string } => {
     const clean = String(emailStr || '').trim().toLowerCase();
     if (!clean) return { isValid: false, errorMsg: 'Email is required' };
 
+    if (clean.includes('..')) {
+      return { isValid: false, errorMsg: 'Invalid email format (consecutive dots)' };
+    }
+
     const basicRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
     if (!basicRegex.test(clean)) {
       return { isValid: false, errorMsg: 'Invalid email format (e.g. name@gmail.com)' };
+    }
+
+    const [localPart, domain] = clean.split('@');
+    if (!localPart || !domain || localPart.startsWith('.') || localPart.endsWith('.')) {
+      return { isValid: false, errorMsg: 'Invalid email format (e.g. name@gmail.com)' };
+    }
+
+    const domainParts = domain.split('.');
+    if (domainParts.some((p) => !p || p.startsWith('-') || p.endsWith('-'))) {
+      return { isValid: false, errorMsg: 'Invalid domain name' };
+    }
+
+    // Check common email provider typos (including gmail.cok, gmail.ceo, gmail.co, gmail.cm, etc.)
+    if (GMAIL_TYPOS.has(domain) || (domain.startsWith('gmail.') && domain !== 'gmail.com')) {
+      return {
+        isValid: false,
+        errorMsg: 'Did you mean @gmail.com?',
+        suggestion: 'Did you mean @gmail.com?'
+      };
+    }
+    if (YAHOO_TYPOS.has(domain)) {
+      return {
+        isValid: false,
+        errorMsg: 'Did you mean @yahoo.com?',
+        suggestion: 'Did you mean @yahoo.com?'
+      };
+    }
+    if (OUTLOOK_TYPOS.has(domain)) {
+      return {
+        isValid: false,
+        errorMsg: 'Did you mean @outlook.com?',
+        suggestion: 'Did you mean @outlook.com?'
+      };
+    }
+    if (HOTMAIL_TYPOS.has(domain)) {
+      return {
+        isValid: false,
+        errorMsg: 'Did you mean @hotmail.com?',
+        suggestion: 'Did you mean @hotmail.com?'
+      };
+    }
+
+    // Validate domain extension (1-part or 2-part TLD such as .com, .in, .co.in, .ac.in)
+    const lastPart = domainParts[domainParts.length - 1];
+    const lastTwoParts = domainParts.length >= 2 ? domainParts.slice(-2).join('.') : '';
+    if (!VALID_TLDS.has(lastTwoParts) && !VALID_TLDS.has(lastPart)) {
+      return {
+        isValid: false,
+        errorMsg: `Invalid domain extension (.${lastPart})`
+      };
     }
 
     return { isValid: true, errorMsg: '✓ Valid Format' };
@@ -164,7 +249,8 @@ export const PublicRegistrationScreen: React.FC = () => {
 
   const handleFieldChange = (fieldId: string, val: any, fieldType?: string) => {
     if (fieldType === 'phone' || fieldId === 'f_phone' || /phone|mobile/i.test(fieldId)) {
-      setFormData(prev => ({ ...prev, [fieldId]: val }));
+      const digitsOnly = String(val || '').replace(/\D/g, '').slice(0, 10);
+      setFormData(prev => ({ ...prev, [fieldId]: digitsOnly }));
       return;
     }
 
@@ -189,15 +275,16 @@ export const PublicRegistrationScreen: React.FC = () => {
     setFormData(prev => ({ ...prev, [fieldId]: val }));
   };
 
+  const getSuggestedDomain = (suggestion: string) => {
+    if (suggestion.includes('@yahoo.com')) return '@yahoo.com';
+    if (suggestion.includes('@outlook.com')) return '@outlook.com';
+    if (suggestion.includes('@hotmail.com')) return '@hotmail.com';
+    return '@gmail.com';
+  };
+
   const handleApplyEmailSuggestion = (fieldId: string, currentVal: string, suggestion: string) => {
     const localPart = currentVal.split('@')[0] || '';
-    if (suggestion.includes('@gmail.com')) {
-      handleFieldChange(fieldId, `${localPart}@gmail.com`, 'email');
-    } else if (suggestion.includes('@yahoo.com')) {
-      handleFieldChange(fieldId, `${localPart}@yahoo.com`, 'email');
-    } else if (suggestion.includes('@outlook.com')) {
-      handleFieldChange(fieldId, `${localPart}@outlook.com`, 'email');
-    }
+    handleFieldChange(fieldId, `${localPart}${getSuggestedDomain(suggestion)}`, 'email');
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -344,18 +431,32 @@ export const PublicRegistrationScreen: React.FC = () => {
         name: finalName,
         email: finalEmail,
         phone: formattedPhone,
-        responses: formData,
+        responses: {
+          ...formData,
+        },
         source: 'direct',
       });
 
-      try {
-        const newUrl = `${window.location.origin}/?code=${encodeURIComponent(newReg.registration_code)}`;
-        window.history.pushState({ code: newReg.registration_code }, '', newUrl);
-      } catch (historyErr) {
-        console.warn('history.pushState notice:', historyErr);
-      }
       setSelectedRegistrationId(newReg.id);
-      setScreen('16_registration_success');
+      if (spinCampaignEnabled) {
+        try {
+          const spinUrl = `${window.location.origin}/?spin=${encodeURIComponent(newReg.registration_code)}`;
+          window.history.pushState({ spin: newReg.registration_code }, '', spinUrl);
+        } catch (historyErr) {
+          console.warn('history.pushState notice:', historyErr);
+        }
+        setScreen('18_spin_win');
+      } else if (evt.settings?.after_registration === 'redirect' && evt.settings?.redirect_url) {
+        window.location.href = evt.settings.redirect_url;
+      } else {
+        try {
+          const newUrl = `${window.location.origin}/?code=${encodeURIComponent(newReg.registration_code)}`;
+          window.history.pushState({ code: newReg.registration_code }, '', newUrl);
+        } catch (historyErr) {
+          console.warn('history.pushState notice:', historyErr);
+        }
+        setScreen('16_registration_success');
+      }
     } catch (err: any) {
       console.error('Registration error:', err);
       const isClosedError = err?.code === 'EVENT_CLOSED' || err?.code === 'CAPACITY_REACHED';
@@ -417,11 +518,6 @@ export const PublicRegistrationScreen: React.FC = () => {
           {/* Subtle background glow */}
           <div className="absolute -right-10 -bottom-10 w-40 h-40 bg-white/10 rounded-full blur-2xl" />
 
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/20 text-white text-[11px] font-bold uppercase tracking-wider mb-3">
-            <Sparkles className="w-3 h-3 text-amber-300" />
-            <span>Official Event Registration</span>
-          </div>
-
           <h1 className="text-2xl sm:text-3xl font-extrabold leading-tight tracking-tight mb-3 font-display">
             {evt.name}
           </h1>
@@ -477,20 +573,24 @@ export const PublicRegistrationScreen: React.FC = () => {
                   {existingDuplicateReg.registration_code && (
                     <div className="bg-white p-3 rounded-xl border border-amber-200 flex items-center justify-between shadow-2xs mt-2">
                       <div>
-                        <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider block">Your Ticket Pass</span>
+                        <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider block">
+                          {evt.settings?.after_registration === 'message' ? 'Registration ID' : 'Your Ticket Pass'}
+                        </span>
                         <span className="text-xs font-mono font-extrabold text-blue-700">{existingDuplicateReg.registration_code}</span>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelectedRegistrationId(existingDuplicateReg.id);
-                          setScreen('16_registration_success');
-                        }}
-                        className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-lg transition-all shadow-xs flex items-center gap-1 cursor-pointer"
-                      >
-                        <span>View My Pass</span>
-                        <ArrowRight className="w-3.5 h-3.5" />
-                      </button>
+                      {evt.settings?.after_registration !== 'message' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedRegistrationId(existingDuplicateReg.id);
+                            setScreen('16_registration_success');
+                          }}
+                          className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-lg transition-all shadow-xs flex items-center gap-1 cursor-pointer"
+                        >
+                          <span>View My Pass</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>
@@ -540,25 +640,6 @@ export const PublicRegistrationScreen: React.FC = () => {
                       >
                         {f.label} {f.required && <span className="text-rose-500">*</span>}
                       </label>
-
-                      {/* Live helper badge for Phone */}
-                      {isPhone && (
-                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full transition-all ${
-                          val.length === 10 && phoneCheck.isValid
-                            ? 'bg-emerald-50 text-emerald-600 border border-emerald-200' 
-                            : val.length === 10 && !phoneCheck.isValid
-                              ? 'bg-rose-50 text-rose-600 border border-rose-200'
-                              : val.length > 0 
-                                ? 'bg-amber-50 text-amber-600 border border-amber-200'
-                                : 'bg-slate-100 text-slate-500'
-                        }`}>
-                          {val.length === 10 && phoneCheck.isValid 
-                            ? '✓ Valid Mobile' 
-                            : val.length === 10 && !phoneCheck.isValid 
-                              ? '❌ Starts with 6, 7, 8 or 9' 
-                              : `${val.length}/10 digits`}
-                        </span>
-                      )}
 
                       {/* Live helper badge for Email */}
                       {isEmail && val.length > 0 && (
@@ -653,7 +734,7 @@ export const PublicRegistrationScreen: React.FC = () => {
                             disabled={isSubmitting}
                             value={val}
                             onChange={(e) => handleFieldChange(f.id, e.target.value, 'phone')}
-                            placeholder="9876543210 (starts with 6, 7, 8, 9)"
+                            placeholder="Enter 10-digit mobile number"
                             className={`w-full pl-20 pr-4 py-2.5 bg-slate-50 border ${
                               val.length === 10 && phoneCheck.isValid
                                 ? 'border-emerald-400 focus:ring-emerald-500 bg-emerald-50/10' 
@@ -698,7 +779,7 @@ export const PublicRegistrationScreen: React.FC = () => {
                           >
                             <span>Fix to:</span>
                             <span className="bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-200">
-                              {val.split('@')[0]}@gmail.com
+                              {val.split('@')[0]}{getSuggestedDomain(emailCheck.suggestion)}
                             </span>
                           </button>
                         )}

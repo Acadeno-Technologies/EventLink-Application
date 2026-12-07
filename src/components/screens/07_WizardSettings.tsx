@@ -14,7 +14,8 @@ import {
   CheckCircle2,
   ExternalLink,
   QrCode,
-  SlidersHorizontal
+  SlidersHorizontal,
+  Sparkles
 } from 'lucide-react';
 
 export const WizardSettingsScreen: React.FC = () => {
@@ -331,10 +332,10 @@ export const WizardSettingsScreen: React.FC = () => {
                 </h3>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 
-                {/* Option 1: Digital Ticket */}
-                <label className={`p-3.5 rounded-xl border transition-all cursor-pointer flex flex-col justify-between min-h-[110px] ${
+                {/* Option 1: Digital Pass */}
+                <label className={`p-3.5 rounded-xl border transition-all cursor-pointer flex flex-col justify-between min-h-[115px] ${
                   settings.after_registration === 'ticket'
                     ? 'border-[#1463FF] bg-[#F0F5FF]/70 ring-2 ring-[#1463FF]/15 shadow-2xs'
                     : 'border-[#DCE5F0] bg-white hover:border-slate-300 hover:bg-slate-50/50'
@@ -352,20 +353,45 @@ export const WizardSettingsScreen: React.FC = () => {
                     />
                   </div>
                   <div>
-                    <div className="text-xs font-bold text-[#101B33] flex items-center gap-1.5">
-                      <span>Show Digital Pass</span>
-                      <span className="text-[9.5px] font-bold text-[#1463FF] bg-blue-100/80 px-1.5 py-0.2 rounded-md">
-                        Recommended
-                      </span>
+                    <div className="text-xs font-bold text-[#101B33]">
+                      Show QR Pass
                     </div>
                     <div className="text-[11px] text-[#7184A3] mt-0.5 leading-snug">
-                      Instant pass with entry QR & .ics calendar sync.
+                      Digital entry ticket with QR code (for large events).
                     </div>
                   </div>
                 </label>
 
-                {/* Option 2: Redirect to URL */}
-                <label className={`p-3.5 rounded-xl border transition-all cursor-pointer flex flex-col justify-between min-h-[110px] ${
+                {/* Option 2: Simple Success Message Only (No Pass) */}
+                <label className={`p-3.5 rounded-xl border transition-all cursor-pointer flex flex-col justify-between min-h-[115px] ${
+                  settings.after_registration === 'message'
+                    ? 'border-[#1463FF] bg-[#F0F5FF]/70 ring-2 ring-[#1463FF]/15 shadow-2xs'
+                    : 'border-[#DCE5F0] bg-white hover:border-slate-300 hover:bg-slate-50/50'
+                }`}>
+                  <div className="flex items-start justify-between gap-2 mb-2">
+                    <div className="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-600 flex items-center justify-center shrink-0">
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                    </div>
+                    <input
+                      type="radio"
+                      name="after_registration"
+                      checked={settings.after_registration === 'message'}
+                      onChange={() => handleUpdateSettings('after_registration', 'message')}
+                      className="text-[#1463FF] focus:ring-[#1463FF]"
+                    />
+                  </div>
+                  <div>
+                    <div className="text-xs font-bold text-[#101B33]">
+                      Success Message Only
+                    </div>
+                    <div className="text-[11px] text-[#7184A3] mt-0.5 leading-snug">
+                      Shows "Completed Successfully" without QR pass (for college sessions).
+                    </div>
+                  </div>
+                </label>
+
+                {/* Option 3: Redirect to URL */}
+                <label className={`p-3.5 rounded-xl border transition-all cursor-pointer flex flex-col justify-between min-h-[115px] ${
                   settings.after_registration === 'redirect'
                     ? 'border-[#1463FF] bg-[#F0F5FF]/70 ring-2 ring-[#1463FF]/15 shadow-2xs'
                     : 'border-[#DCE5F0] bg-white hover:border-slate-300 hover:bg-slate-50/50'
@@ -483,6 +509,29 @@ export const WizardSettingsScreen: React.FC = () => {
                     type="checkbox"
                     checked={settings.allow_excel_export}
                     onChange={(e) => handleUpdateSettings('allow_excel_export', e.target.checked)}
+                    className="w-4 h-4 rounded text-[#1463FF] focus:ring-[#1463FF] cursor-pointer"
+                  />
+                </label>
+
+                {/* Spin & Win Campaign */}
+                <label className={`flex items-center justify-between p-3 rounded-xl border transition-all cursor-pointer ${
+                  wizardDraft.spin_enabled !== false
+                    ? 'border-amber-300 bg-amber-50/50'
+                    : 'border-[#DCE5F0] bg-white hover:bg-slate-50/50'
+                }`}>
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-7.5 h-7.5 rounded-lg bg-amber-100 text-amber-600 flex items-center justify-center shrink-0">
+                      <Sparkles className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-[#101B33] truncate">Spin & Win Discount Campaign</div>
+                      <div className="text-[11px] text-[#7184A3] truncate">Redirect registrants to the discount wheel after submit</div>
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={wizardDraft.spin_enabled !== false}
+                    onChange={(e) => updateWizardDraft({ spin_enabled: e.target.checked })}
                     className="w-4 h-4 rounded text-[#1463FF] focus:ring-[#1463FF] cursor-pointer"
                   />
                 </label>
