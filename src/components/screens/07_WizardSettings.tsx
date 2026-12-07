@@ -169,132 +169,168 @@ export const WizardSettingsScreen: React.FC = () => {
                 </span>
               </div>
 
-              <div className="space-y-3">
+              <div className="space-y-3.5">
                 <div className="flex items-center justify-between">
                   <label className="block text-xs font-bold text-[#101B33]">
-                    Maximum Registrations (Optional Seat Cap)
+                    Limit Seat Capacity for This Event?
                   </label>
                   <span className="text-xs font-bold text-[#1463FF] bg-[#F0F5FF] px-2.5 py-0.5 rounded-md border border-[#1463FF]/20">
                     {settings.max_registrations && settings.max_registrations > 0
                       ? `${settings.max_registrations.toLocaleString()} Seats Allowed`
-                      : 'Unlimited (No Seat Cap)'}
+                      : 'No Seat Limit'}
                   </span>
                 </div>
-                
-                {/* 6-Option Selector (No Limit + 4 Presets + Custom Button) */}
-                <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsCustomCap(false);
-                      handleUpdateSettings('max_registrations', null);
-                    }}
-                    className={`h-10 rounded-xl text-xs font-bold border transition-all cursor-pointer flex items-center justify-center ${
-                      !isCustomCap && (!settings.max_registrations || settings.max_registrations <= 0)
-                        ? 'bg-[#F0F5FF] border-[#1463FF] text-[#1463FF] shadow-2xs ring-2 ring-[#1463FF]/20'
-                        : 'bg-white border-[#DCE5F0] text-slate-700 hover:bg-slate-50 hover:border-slate-300'
-                    }`}
-                  >
-                    <span>No Limit</span>
-                  </button>
 
-                  {[100, 250, 500, 1000].map((cap) => {
-                    const isSelected = settings.max_registrations === cap && !isCustomCap;
-                    return (
+                {/* Yes / No Radio Selection */}
+                <div className="grid grid-cols-2 gap-2.5">
+                  <label className={`p-3 rounded-xl border transition-all cursor-pointer flex items-center gap-2.5 ${
+                    !isCustomCap && (!settings.max_registrations || settings.max_registrations <= 0)
+                      ? 'border-[#1463FF] bg-[#F0F5FF]/70 ring-2 ring-[#1463FF]/15'
+                      : 'border-[#DCE5F0] bg-white hover:bg-slate-50/50'
+                  }`}>
+                    <input
+                      type="radio"
+                      name="enable_seat_limit"
+                      checked={!isCustomCap && (!settings.max_registrations || settings.max_registrations <= 0)}
+                      onChange={() => {
+                        setIsCustomCap(false);
+                        handleUpdateSettings('max_registrations', null);
+                      }}
+                      className="text-[#1463FF] focus:ring-[#1463FF]"
+                    />
+                    <div>
+                      <div className="text-xs font-bold text-[#101B33]">No (Unlimited)</div>
+                      <div className="text-[10.5px] text-[#7184A3]">For college sessions & free events</div>
+                    </div>
+                  </label>
+
+                  <label className={`p-3 rounded-xl border transition-all cursor-pointer flex items-center gap-2.5 ${
+                    isCustomCap || (settings.max_registrations != null && settings.max_registrations > 0)
+                      ? 'border-[#1463FF] bg-[#F0F5FF]/70 ring-2 ring-[#1463FF]/15'
+                      : 'border-[#DCE5F0] bg-white hover:bg-slate-50/50'
+                  }`}>
+                    <input
+                      type="radio"
+                      name="enable_seat_limit"
+                      checked={isCustomCap || (settings.max_registrations != null && settings.max_registrations > 0)}
+                      onChange={() => {
+                        setIsCustomCap(false);
+                        if (!settings.max_registrations || settings.max_registrations <= 0) {
+                          handleUpdateSettings('max_registrations', 100);
+                        }
+                      }}
+                      className="text-[#1463FF] focus:ring-[#1463FF]"
+                    />
+                    <div>
+                      <div className="text-xs font-bold text-[#101B33]">Yes (Set Seat Count)</div>
+                      <div className="text-[10.5px] text-[#7184A3]">For paid or limited-seat events</div>
+                    </div>
+                  </label>
+                </div>
+
+                {/* Preset Seat Numbers & Custom Box (Shown ONLY when Yes is selected) */}
+                {(isCustomCap || (settings.max_registrations != null && settings.max_registrations > 0)) && (
+                  <div className="space-y-3 pt-1">
+                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                      {[100, 250, 500, 1000].map((cap) => {
+                        const isSelected = settings.max_registrations === cap && !isCustomCap;
+                        return (
+                          <button
+                            key={cap}
+                            type="button"
+                            onClick={() => {
+                              setIsCustomCap(false);
+                              handleUpdateSettings('max_registrations', cap);
+                            }}
+                            className={`h-10 rounded-xl text-xs sm:text-sm font-bold border transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                              isSelected
+                                ? 'bg-[#F0F5FF] border-[#1463FF] text-[#1463FF] shadow-2xs ring-2 ring-[#1463FF]/20'
+                                : 'bg-white border-[#DCE5F0] text-slate-700 hover:bg-slate-50 hover:border-slate-300'
+                            }`}
+                          >
+                            <span>{cap}</span>
+                          </button>
+                        );
+                      })}
+
+                      {/* Dedicated Custom Button */}
                       <button
-                        key={cap}
                         type="button"
-                        onClick={() => {
-                          setIsCustomCap(false);
-                          handleUpdateSettings('max_registrations', cap);
-                        }}
-                        className={`h-10 rounded-xl text-xs sm:text-sm font-bold border transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
-                          isSelected
+                        onClick={() => setIsCustomCap(true)}
+                        className={`col-span-2 sm:col-span-1 h-10 rounded-xl text-xs font-bold border transition-all cursor-pointer flex items-center justify-center gap-1 ${
+                          isCustomCap || (settings.max_registrations != null && settings.max_registrations > 0 && ![100, 250, 500, 1000].includes(settings.max_registrations))
                             ? 'bg-[#F0F5FF] border-[#1463FF] text-[#1463FF] shadow-2xs ring-2 ring-[#1463FF]/20'
                             : 'bg-white border-[#DCE5F0] text-slate-700 hover:bg-slate-50 hover:border-slate-300'
                         }`}
                       >
-                        <span>{cap}</span>
+                        <SlidersHorizontal className="w-3.5 h-3.5" />
+                        <span>Custom</span>
                       </button>
-                    );
-                  })}
-
-                  {/* Dedicated Custom Button */}
-                  <button
-                    type="button"
-                    onClick={() => setIsCustomCap(true)}
-                    className={`h-10 rounded-xl text-xs font-bold border transition-all cursor-pointer flex items-center justify-center gap-1 ${
-                      isCustomCap || (settings.max_registrations != null && settings.max_registrations > 0 && ![100, 250, 500, 1000].includes(settings.max_registrations))
-                        ? 'bg-[#F0F5FF] border-[#1463FF] text-[#1463FF] shadow-2xs ring-2 ring-[#1463FF]/20'
-                        : 'bg-white border-[#DCE5F0] text-slate-700 hover:bg-slate-50 hover:border-slate-300'
-                    }`}
-                  >
-                    <SlidersHorizontal className="w-3.5 h-3.5" />
-                    <span>Custom</span>
-                  </button>
-                </div>
-
-                {/* Customized Field Box with Steppers */}
-                {(isCustomCap || (settings.max_registrations != null && settings.max_registrations > 0 && ![100, 250, 500, 1000].includes(settings.max_registrations))) && (
-                  <div className="bg-[#F8FAFC] border border-[#DCE5F0] rounded-xl p-3.5 space-y-2.5 animate-fade-in">
-                    <div className="flex items-center justify-between">
-                      <label className="text-[11.5px] font-bold text-slate-800 flex items-center gap-1.5">
-                        <Users className="w-3.5 h-3.5 text-[#1463FF]" />
-                        <span>Enter Customized Seat Capacity:</span>
-                      </label>
-                      <span className="text-[10.5px] font-medium text-slate-500">
-                        1 to 100,000 participants
-                      </span>
                     </div>
 
-                    <div className="flex items-center gap-2">
-                      <div className="relative flex-1">
-                        <input
-                          type="number"
-                          min="1"
-                          max="100000"
-                          value={settings.max_registrations || ''}
-                          onChange={(e) => {
-                            const val = parseInt(e.target.value, 10);
-                            handleUpdateSettings('max_registrations', isNaN(val) ? 0 : val);
-                          }}
-                          placeholder="Type custom seat count (e.g. 75, 150, 350, 2500)..."
-                          className="w-full h-10 pl-3.5 pr-14 bg-white border border-[#1463FF] rounded-xl text-xs sm:text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1463FF]/20 shadow-xs"
-                        />
-                        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-[#1463FF] uppercase pointer-events-none">
-                          Seats
-                        </span>
+                    {/* Customized Field Box with Steppers */}
+                    {(isCustomCap || (settings.max_registrations != null && settings.max_registrations > 0 && ![100, 250, 500, 1000].includes(settings.max_registrations))) && (
+                      <div className="bg-[#F8FAFC] border border-[#DCE5F0] rounded-xl p-3.5 space-y-2.5 animate-fade-in">
+                        <div className="flex items-center justify-between">
+                          <label className="text-[11.5px] font-bold text-slate-800 flex items-center gap-1.5">
+                            <Users className="w-3.5 h-3.5 text-[#1463FF]" />
+                            <span>Enter Customized Seat Capacity:</span>
+                          </label>
+                          <span className="text-[10.5px] font-medium text-slate-500">
+                            1 to 100,000 participants
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <div className="relative flex-1">
+                            <input
+                              type="number"
+                              min="1"
+                              max="100000"
+                              value={settings.max_registrations || ''}
+                              onChange={(e) => {
+                                const val = parseInt(e.target.value, 10);
+                                handleUpdateSettings('max_registrations', isNaN(val) ? 0 : val);
+                              }}
+                              placeholder="Type custom seat count (e.g. 75, 150, 350, 2500)..."
+                              className="w-full h-10 pl-3.5 pr-14 bg-white border border-[#1463FF] rounded-xl text-xs sm:text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1463FF]/20 shadow-xs"
+                            />
+                            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-[#1463FF] uppercase pointer-events-none">
+                              Seats
+                            </span>
+                          </div>
+
+                          {/* Quick Stepper Adjustments */}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const current = settings.max_registrations || 0;
+                              handleUpdateSettings('max_registrations', Math.max(1, current - 25));
+                            }}
+                            className="h-10 px-3.5 bg-white hover:bg-slate-100 border border-[#DCE5F0] rounded-xl text-xs font-bold text-slate-700 cursor-pointer shadow-xs transition-colors"
+                            title="Decrease by 25"
+                          >
+                            -25
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const current = settings.max_registrations || 0;
+                              handleUpdateSettings('max_registrations', current + 25);
+                            }}
+                            className="h-10 px-3.5 bg-white hover:bg-slate-100 border border-[#DCE5F0] rounded-xl text-xs font-bold text-slate-700 cursor-pointer shadow-xs transition-colors"
+                            title="Increase by 25"
+                          >
+                            +25
+                          </button>
+                        </div>
                       </div>
-
-                      {/* Quick Stepper Adjustments */}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const current = settings.max_registrations || 0;
-                          handleUpdateSettings('max_registrations', Math.max(1, current - 25));
-                        }}
-                        className="h-10 px-3.5 bg-white hover:bg-slate-100 border border-[#DCE5F0] rounded-xl text-xs font-bold text-slate-700 cursor-pointer shadow-xs transition-colors"
-                        title="Decrease by 25"
-                      >
-                        -25
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const current = settings.max_registrations || 0;
-                          handleUpdateSettings('max_registrations', current + 25);
-                        }}
-                        className="h-10 px-3.5 bg-white hover:bg-slate-100 border border-[#DCE5F0] rounded-xl text-xs font-bold text-slate-700 cursor-pointer shadow-xs transition-colors"
-                        title="Increase by 25"
-                      >
-                        +25
-                      </button>
-                    </div>
+                    )}
                   </div>
                 )}
 
                 <p className="text-[11px] text-[#7184A3] pt-0.5">
-                  Prevents overbooking during high-volume participant traffic and QR registration scans.
+                  Select &ldquo;No&rdquo; to skip seat counts completely, or &ldquo;Yes&rdquo; for paid/limited-capacity events.
                 </p>
               </div>
             </div>
