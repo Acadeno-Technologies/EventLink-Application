@@ -396,11 +396,14 @@ export const PublicRegistrationScreen: React.FC = () => {
         
         {/* Uploaded Event Banner / Poster */}
         {(evt.banner_url || evt.theme?.banner_url) && (
-          <div className="w-full relative overflow-hidden bg-slate-950 border-b border-white/10 flex items-center justify-center">
+          <div
+            className="w-full relative overflow-hidden"
+            style={{ backgroundColor: theme.colors.primary }}
+          >
             <img 
               src={evt.banner_url || evt.theme?.banner_url} 
               alt={evt.name} 
-              className="w-full h-auto max-h-[420px] object-cover sm:object-contain transition-all"
+              className="block w-full h-auto max-h-[420px] object-cover transition-all"
               loading="eager"
             />
           </div>
