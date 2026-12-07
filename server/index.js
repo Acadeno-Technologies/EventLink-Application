@@ -608,7 +608,7 @@ app.delete('/api/events/:id', async (req, res) => {
       await tx.eventForm.deleteMany({ where: { event_id: req.params.id } });
       await tx.eventTheme.deleteMany({ where: { event_id: req.params.id } });
       await tx.event.delete({ where: { id: req.params.id } });
-    });
+    }, { maxWait: 10000, timeout: 25000 });
 
     res.json({ success: true });
   } catch (error) {
@@ -975,7 +975,7 @@ async function handleRegistrationUpsert(req, res) {
             google_sheet_sync_status: 'PENDING',
           },
         });
-      });
+      }, { maxWait: 10000, timeout: 25000 });
     } catch (txErr) {
       if (txErr.code === 'P2002' && userEmail) {
         const target = Array.isArray(txErr.meta?.target)

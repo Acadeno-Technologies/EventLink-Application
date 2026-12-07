@@ -462,7 +462,7 @@ export function registerSpinRoutes(app, prisma) {
             wheelOptions: wheelOptionsRaw,
             selectedOptionIndex: wheelIndex >= 0 ? wheelIndex : 0,
           };
-        });
+        }, { maxWait: 10000, timeout: 25000 });
       } catch (txErr) {
         if (txErr.code === 'P2002') {
           // Concurrent duplicate spin attempt caught by UNIQUE(registration_id)
