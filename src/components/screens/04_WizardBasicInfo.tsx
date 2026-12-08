@@ -413,7 +413,7 @@ export const WizardBasicInfoScreen: React.FC = () => {
                 </label>
 
                 {/* Banner Live Preview (32%) */}
-                <div className="sm:col-span-4 relative h-[80px] rounded-2xl overflow-hidden border border-[#DCE5F0] shadow-2xs bg-slate-900 group">
+                <div className="sm:col-span-4 relative h-[72px] rounded-2xl overflow-hidden border border-[#DCE5F0] shadow-2xs bg-slate-900 group">
                   <img
                     src={currentBanner}
                     alt="Banner preview"

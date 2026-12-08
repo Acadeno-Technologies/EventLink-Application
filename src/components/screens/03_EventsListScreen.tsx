@@ -171,7 +171,7 @@ export const EventsListScreen: React.FC = () => {
               className="bg-white rounded-2xl border border-slate-200/80 shadow-xs hover:shadow-md hover:border-slate-300 transition-all flex flex-col justify-between group"
             >
               {/* Event Banner Image */}
-              <div className="relative h-44 bg-slate-900 rounded-t-2xl">
+              <div className="relative h-36 bg-slate-900 rounded-t-2xl">
                 <div className="absolute inset-0 overflow-hidden rounded-t-2xl">
                   <img 
                     src={evt.banner_url || evt.theme?.banner_url || 'https://images.unsplash.com/photo-1540575467063-178a50c2df87?w=800'} 

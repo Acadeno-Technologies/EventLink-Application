@@ -451,7 +451,7 @@ export const WizardThemeBuilderScreen: React.FC = () => {
                   </label>
 
                   {/* Banner Thumbnail */}
-                  <div className="sm:col-span-4 relative h-[68px] rounded-2xl overflow-hidden border border-[#DCE5F0] shadow-2xs bg-[#0F223D] group">
+                  <div className="sm:col-span-4 relative h-[60px] rounded-2xl overflow-hidden border border-[#DCE5F0] shadow-2xs bg-[#0F223D] group">
                     <img
                       src={currentBanner}
                       alt="Banner preview"
