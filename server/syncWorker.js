@@ -4,6 +4,10 @@ import {
   createSpinCampaignSpreadsheet,
   upsertSpinResultToSheet,
   isGoogleConfigured,
+  hasServiceAccountCredentials,
+  getWebhookUrl,
+  sendRegistrationToWebhook,
+  sendSpinResultToWebhook,
 } from './googleSheets.js';
 import { DEFAULT_ORG_ID, GLOBAL_SPIN_CONFIG_ID } from './seedDefaults.js';
 
@@ -30,7 +34,10 @@ export async function ensureEventSpreadsheet(prisma, eventOrId) {
   }
 
   const task = (async () => {
-    const event = await prisma.event.findUnique({ where: { id: eventId } });
+    const event = await prisma.event.findUnique({
+      where: { id: eventId },
+      include: { form: true },
+    });
     if (!event) {
       throw new Error(`Event ${eventId} not found in database.`);
     }
@@ -110,7 +117,10 @@ export async function syncRegistrationToGoogleSheet(prisma, registrationId) {
   const task = (async () => {
     const reg = await prisma.registration.findUnique({
       where: { id: registrationId },
-      include: { event: true },
+      include: {
+        event: { include: { form: true } },
+        spin_result: true,
+      },
     });
 
     if (!reg) {
@@ -126,7 +136,7 @@ export async function syncRegistrationToGoogleSheet(prisma, registrationId) {
     }
 
     if (!isGoogleConfigured()) {
-      const msg = 'Google Service Account credentials (GOOGLE_SERVICE_ACCOUNT_JSON) are not configured.';
+      const msg = 'Google Sheets integration is not configured (set GOOGLE_SHEET_WEBHOOK_URL or GOOGLE_SERVICE_ACCOUNT_JSON).';
       await prisma.registration.update({
         where: { id: reg.id },
         data: {
@@ -138,16 +148,23 @@ export async function syncRegistrationToGoogleSheet(prisma, registrationId) {
     }
 
     try {
-      let targetEvent = reg.event;
-      if (!targetEvent?.google_sheet_id) {
-        const sheetRes = await ensureEventSpreadsheet(prisma, reg.event_id);
-        if (sheetRes.error || !sheetRes.event?.google_sheet_id) {
-          throw new Error(sheetRes.error || 'Could not create event Google Spreadsheet.');
-        }
-        targetEvent = sheetRes.event;
+      let appendRes = null;
+      if (getWebhookUrl()) {
+        await sendRegistrationToWebhook(reg.event, reg, reg.event?.form?.schema);
       }
 
-      const appendRes = await appendRegistrationToSheet(targetEvent, reg);
+      if (hasServiceAccountCredentials()) {
+        let targetEvent = reg.event;
+        if (!targetEvent?.google_sheet_id) {
+          const sheetRes = await ensureEventSpreadsheet(prisma, reg.event_id);
+          if (sheetRes.error || !sheetRes.event?.google_sheet_id) {
+            throw new Error(sheetRes.error || 'Could not create event Google Spreadsheet.');
+          }
+          targetEvent = sheetRes.event;
+        }
+        appendRes = await appendRegistrationToSheet(targetEvent, reg);
+      }
+
       const now = new Date();
 
       await prisma.registration.update({
@@ -161,8 +178,8 @@ export async function syncRegistrationToGoogleSheet(prisma, registrationId) {
 
       return {
         status: 'SYNCED',
-        alreadyPresent: appendRes.alreadyPresent,
-        spreadsheetId: appendRes.spreadsheetId,
+        alreadyPresent: appendRes?.alreadyPresent || false,
+        spreadsheetId: appendRes?.spreadsheetId || null,
         syncedAt: now.toISOString(),
       };
     } catch (error) {
@@ -283,7 +300,7 @@ export async function syncSpinResultToGoogleSheet(prisma, spinResultId, { forceU
   const task = (async () => {
     const spinResult = await prisma.spinResult.findUnique({
       where: { id: spinResultId },
-      include: { registration: true, event: true },
+      include: { registration: true, event: { include: { form: true } } },
     });
 
     if (!spinResult) {
@@ -295,7 +312,7 @@ export async function syncSpinResultToGoogleSheet(prisma, spinResultId, { forceU
     }
 
     if (!isGoogleConfigured()) {
-      const msg = 'Google Service Account credentials (GOOGLE_SERVICE_ACCOUNT_JSON) are not configured.';
+      const msg = 'Google Sheets integration is not configured (set GOOGLE_SHEET_WEBHOOK_URL or GOOGLE_SERVICE_ACCOUNT_JSON).';
       await prisma.spinResult.update({
         where: { id: spinResult.id },
         data: {
@@ -307,17 +324,24 @@ export async function syncSpinResultToGoogleSheet(prisma, spinResultId, { forceU
     }
 
     try {
-      const sheetRes = await ensureSpinCampaignSpreadsheet(prisma);
-      if (sheetRes.error || !sheetRes.spreadsheetId) {
-        throw new Error(sheetRes.error || 'Could not create Spin & Win Google Spreadsheet.');
+      let upsertRes = null;
+      if (getWebhookUrl()) {
+        await sendSpinResultToWebhook(spinResult, spinResult.registration, spinResult.event);
       }
 
-      const upsertRes = await upsertSpinResultToSheet(
-        sheetRes.spreadsheetId,
-        spinResult,
-        spinResult.registration,
-        spinResult.event
-      );
+      if (hasServiceAccountCredentials()) {
+        const sheetRes = await ensureSpinCampaignSpreadsheet(prisma);
+        if (sheetRes.error || !sheetRes.spreadsheetId) {
+          throw new Error(sheetRes.error || 'Could not create Spin & Win Google Spreadsheet.');
+        }
+
+        upsertRes = await upsertSpinResultToSheet(
+          sheetRes.spreadsheetId,
+          spinResult,
+          spinResult.registration,
+          spinResult.event
+        );
+      }
       const now = new Date();
 
       await prisma.spinResult.update({
@@ -331,8 +355,8 @@ export async function syncSpinResultToGoogleSheet(prisma, spinResultId, { forceU
 
       return {
         status: 'SYNCED',
-        updated: upsertRes.updated,
-        spreadsheetId: upsertRes.spreadsheetId,
+        updated: upsertRes?.updated || false,
+        spreadsheetId: upsertRes?.spreadsheetId || null,
         syncedAt: now.toISOString(),
       };
     } catch (error) {
@@ -389,20 +413,22 @@ export async function runSyncCycle(prisma, { eventId } = {}) {
   };
 
   try {
-    // 1. Ensure spreadsheets exist for active/draft/closed events missing one
-    const missingSheetEvents = await prisma.event.findMany({
-      where: {
-        ...(eventId ? { id: eventId } : {}),
-        google_sheet_id: null,
-        status: { not: 'archived' },
-      },
-      orderBy: { created_at: 'asc' },
-    });
+    // 1. Ensure spreadsheets exist for active/draft/closed events missing one (Service Account mode)
+    if (hasServiceAccountCredentials()) {
+      const missingSheetEvents = await prisma.event.findMany({
+        where: {
+          ...(eventId ? { id: eventId } : {}),
+          google_sheet_id: null,
+          status: { not: 'archived' },
+        },
+        orderBy: { created_at: 'asc' },
+      });
 
-    for (const evt of missingSheetEvents) {
-      const res = await ensureEventSpreadsheet(prisma, evt.id);
-      if (res.created) summary.eventsCreated += 1;
-      else if (res.error) summary.eventsFailed += 1;
+      for (const evt of missingSheetEvents) {
+        const res = await ensureEventSpreadsheet(prisma, evt.id);
+        if (res.created) summary.eventsCreated += 1;
+        else if (res.error) summary.eventsFailed += 1;
+      }
     }
 
     // 2. Retry unsynchronized registrations (PENDING or FAILED)

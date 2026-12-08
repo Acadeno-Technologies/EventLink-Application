@@ -9,11 +9,24 @@ export const SHEET_HEADERS = [
   'Phone Number',
   'College Name',
   'Department',
+  'Course Name',
+  'Semester',
   'Academic Year',
   'Event Name',
   'Event ID',
   'Registration Date',
   'Registration Status',
+];
+
+export const EVENT_SPIN_SHEET_HEADERS = [
+  'Spin Status',
+  'Spin Date and Time',
+  'Discount Percentage Won',
+  'Discount Amount',
+  'Original Course Fee',
+  'Final Course Fee',
+  'Amount Saved',
+  'Coupon/Offer Code',
 ];
 
 export const SPIN_SHEET_TAB_NAME = 'Spin & Win Leads';
@@ -53,12 +66,15 @@ export function getGoogleConfig() {
   const rawJson = (process.env.GOOGLE_SERVICE_ACCOUNT_JSON || '').trim();
   const folderId = (process.env.GOOGLE_DRIVE_FOLDER_ID || '').trim();
   const adminEmail = (process.env.GOOGLE_ADMIN_EMAIL || '').trim();
+  const webhookUrl = (process.env.GOOGLE_SHEET_WEBHOOK_URL || '').trim();
 
   return {
     rawJson,
     folderId,
     adminEmail,
+    webhookUrl,
     hasCredentials: Boolean(rawJson),
+    hasWebhook: Boolean(webhookUrl),
   };
 }
 
@@ -96,8 +112,150 @@ export function parseServiceAccountCredentials(rawJson) {
 
 export function isGoogleConfigured() {
   if (customClientFactory) return true;
+  const { rawJson, webhookUrl } = getGoogleConfig();
+  return Boolean(rawJson || webhookUrl);
+}
+
+export function hasServiceAccountCredentials() {
+  if (customClientFactory) return true;
   const { rawJson } = getGoogleConfig();
   return Boolean(rawJson);
+}
+
+export function getWebhookUrl() {
+  return getGoogleConfig().webhookUrl;
+}
+
+function buildDynamicRegistrationFields(event, registration, formSchema) {
+  const resp = registration.responses || {};
+  const registrationId = String(registration.registration_code || registration.id || '');
+  const studentName = String(registration.student_name || resp.name || resp.f_name || 'Participant');
+  const email = String(registration.email || resp.email || resp.f_email || '');
+  const phoneNumber = String(registration.phone_number || resp.phone || resp.f_phone || '');
+  const collegeName = String(registration.college_name || resp.college_name || resp.college || resp.f_college || resp.f_org || '');
+  const department = String(registration.department || resp.department || resp.dept || resp.f_dept || '');
+  const academicYear = String(registration.academic_year || resp.academic_year || resp.year || resp.f_year || '');
+
+  const findByPattern = (regex) => {
+    if (Array.isArray(formSchema)) {
+      for (const f of formSchema) {
+        if (f?.label && regex.test(f.label)) {
+          const val = resp[f.id] ?? resp[f.label];
+          if (val !== undefined && val !== null && String(val).trim() !== '') return String(val).trim();
+        }
+      }
+    }
+    for (const [k, v] of Object.entries(resp)) {
+      if (regex.test(k) && v !== undefined && v !== null && String(v).trim() !== '') {
+        return String(v).trim();
+      }
+    }
+    return '';
+  };
+
+  const courseVal = String(
+    registration.course_name || resp.course_name || resp.course || findByPattern(/course|program|stream/i) || ''
+  ).trim();
+  const semesterVal = String(
+    resp.semester || resp.sem || academicYear || findByPattern(/semester|\bsem\b/i) || ''
+  ).trim();
+
+  const fields = {
+    'Registration ID': registrationId,
+    'Name': studentName,
+    'Email ID': email,
+    'Phone Number': phoneNumber,
+    ...(courseVal ? { 'Course': courseVal } : {}),
+    ...(semesterVal ? { 'Semester': semesterVal } : {}),
+    ...(collegeName ? { 'College Name': collegeName } : {}),
+    ...(department ? { 'Department': department } : {}),
+    'Event Name': String(event?.name || ''),
+    'Registration Date': registration.submitted_at
+      ? new Date(registration.submitted_at).toISOString()
+      : new Date().toISOString(),
+    'Registration Status': String(registration.status || 'confirmed'),
+  };
+
+  // Append all custom form builder fields using their human-readable labels
+  const schemaMap = new Map(
+    Array.isArray(formSchema) ? formSchema.map((f) => [f.id, f.label || f.id]) : []
+  );
+  for (const [k, v] of Object.entries(resp)) {
+    if (v === undefined || v === null || String(v).trim() === '') continue;
+    const label = schemaMap.get(k) || k;
+    if (/^(f_)?(name|full_?name|email|f_email|phone|f_phone|course_name)$/i.test(k)) continue;
+    if (!Object.prototype.hasOwnProperty.call(fields, label)) {
+      fields[label] = typeof v === 'object' ? JSON.stringify(v) : String(v);
+    }
+  }
+
+  return fields;
+}
+
+async function postToGoogleSheetWebhook(payload) {
+  const webhookUrl = getWebhookUrl();
+  if (!webhookUrl) {
+    throw new Error('GOOGLE_SHEET_WEBHOOK_URL is not configured.');
+  }
+
+  const response = await fetch(webhookUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+    redirect: 'follow',
+  });
+
+  const text = await response.text();
+  let parsed = null;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    // Non-JSON HTML indicates Apps Script permissions issue
+  }
+
+  if (!response.ok || (parsed && parsed.ok === false)) {
+    throw new Error(parsed?.error || `Webhook sync failed with status ${response.status}`);
+  }
+
+  if (!parsed && /accounts\.google\.com|ServiceLogin/i.test(text)) {
+    throw new Error('Google Apps Script Web App requires "Who has access: Anyone".');
+  }
+
+  return parsed || { ok: true };
+}
+
+export async function sendRegistrationToWebhook(event, registration, formSchema) {
+  const fields = buildDynamicRegistrationFields(event, registration, formSchema);
+  return postToGoogleSheetWebhook({
+    type: 'registration',
+    registrationId: fields['Registration ID'],
+    fields,
+  });
+}
+
+export async function sendSpinResultToWebhook(spinResult, registration, event) {
+  const baseFields = registration
+    ? buildDynamicRegistrationFields(event, registration, event?.form?.schema)
+    : {
+        'Registration ID': String(spinResult.registration_id || ''),
+        'Event Name': String(event?.name || ''),
+      };
+
+  const fields = {
+    ...baseFields,
+    'Spin Discount %': `${Number(spinResult.winning_discount_percentage || 0)}%`,
+    'Coupon Code': String(spinResult.coupon_code || ''),
+    'Spin Status': String(spinResult.spin_status || 'completed'),
+    'Spin Date and Time': spinResult.spin_timestamp
+      ? new Date(spinResult.spin_timestamp).toISOString()
+      : new Date().toISOString(),
+  };
+
+  return postToGoogleSheetWebhook({
+    type: 'spin',
+    registrationId: fields['Registration ID'],
+    fields,
+  });
 }
 
 export async function getGoogleClients() {
@@ -357,12 +515,66 @@ async function createStructuredSpreadsheet({ title, tabName, headers, lastColumn
  * writes the required A-K header row, and grants access to GOOGLE_ADMIN_EMAIL if configured.
  */
 export async function createEventSpreadsheet(event) {
+  const customFieldHeaders = Array.isArray(event?.form?.schema)
+    ? event.form.schema
+        .map((field) => String(field?.label || '').trim())
+        .filter(Boolean)
+    : [];
+
+  const headers = [
+    ...SHEET_HEADERS,
+    ...(event?.spin_enabled ? EVENT_SPIN_SHEET_HEADERS : []),
+    ...customFieldHeaders.filter((header) => ![...SHEET_HEADERS, ...(event?.spin_enabled ? EVENT_SPIN_SHEET_HEADERS : [])].includes(header)),
+  ];
+
   return createStructuredSpreadsheet({
     title: buildSpreadsheetTitle(event.name),
     tabName: SHEET_TAB_NAME,
-    headers: SHEET_HEADERS,
-    lastColumnLetter: 'K',
+    headers,
+    lastColumnLetter: columnLetterForIndex(headers.length),
   });
+}
+
+function columnLetterForIndex(columnCount) {
+  let result = '';
+  let index = Math.max(1, Number(columnCount));
+  while (index > 0) {
+    const remainder = (index - 1) % 26;
+    result = String.fromCharCode(65 + remainder) + result;
+    index = Math.floor((index - 1) / 26);
+  }
+  return result;
+}
+
+function normalizeHeader(value) {
+  return String(value || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ');
+}
+
+function findResponseValue(resp, registration, fieldOrHeader) {
+  const normalizedHeader = normalizeHeader(fieldOrHeader);
+  const directKeys = [
+    String(fieldOrHeader || '').trim(),
+    normalizedHeader.replace(/ /g, '_'),
+  ];
+
+  for (const key of directKeys) {
+    if (key && resp?.[key] !== undefined && resp[key] !== null && resp[key] !== '') {
+      return resp[key];
+    }
+  }
+
+  const entries = Object.entries(resp || {});
+  const matchingEntry = entries.find(([key]) => {
+    const normalizedKey = normalizeHeader(key);
+    return normalizedKey === normalizedHeader
+      || normalizedKey.includes(normalizedHeader)
+      || normalizedHeader.includes(normalizedKey);
+  });
+
+  return matchingEntry?.[1] ?? '';
 }
 
 /**
@@ -379,33 +591,88 @@ export async function createSpinCampaignSpreadsheet(title = 'Spin & Win Leads â€
 
 function formatRegistrationRow(event, registration) {
   const resp = registration.responses || {};
+  const customFields = Array.isArray(event?.form?.schema)
+    ? event.form.schema
+    : [];
   const registrationId = registration.registration_code || registration.id;
   const studentName = registration.student_name || resp.name || resp.f_name || 'Participant';
   const email = registration.email || resp.email || resp.f_email || '';
   const phoneNumber = registration.phone_number || resp.phone || resp.f_phone || '';
   const collegeName = registration.college_name || resp.college_name || resp.college || resp.f_college || resp.f_org || '';
   const department = registration.department || resp.department || resp.dept || resp.f_dept || '';
-  const academicYear = registration.academic_year || resp.academic_year || resp.year || resp.f_year || '';
+  const courseName = registration.course_name || resp.course_name || resp.course || resp.f_course || '';
+  const semester = registration.academic_year || resp.semester || resp.semester_name || resp.f_semester || '';
+  const academicYear = registration.academic_year || resp.academic_year || resp.year || resp.f_year || semester;
   const eventName = event?.name || '';
   const eventId = event?.id || registration.event_id || '';
   const submittedAt = registration.submitted_at
     ? new Date(registration.submitted_at).toISOString()
     : new Date().toISOString();
   const registrationStatus = registration.status || 'confirmed';
+  const spin = registration.spin_result || null;
 
-  return [
+  const coreValues = {
+    'Registration ID': String(registrationId),
+    'Student Name': String(studentName),
+    'Email': String(email),
+    'Phone Number': String(phoneNumber),
+    'College Name': String(collegeName),
+    'Department': String(department),
+    'Course Name': String(courseName),
+    'Semester': String(semester),
+    'Academic Year': String(academicYear),
+    'Event Name': String(eventName),
+    'Event ID': String(eventId),
+    'Registration Date': String(submittedAt),
+    'Registration Status': String(registrationStatus),
+    'Spin Status': String(spin?.spin_status || ''),
+    'Spin Date and Time': String(spin?.spin_timestamp ? new Date(spin.spin_timestamp).toISOString() : ''),
+    'Discount Percentage Won': String(spin?.winning_discount_percentage != null ? `${spin.winning_discount_percentage}%` : ''),
+    'Discount Amount': String(spin?.discount_amount != null ? spin.discount_amount : ''),
+    'Original Course Fee': String(spin?.original_course_fee != null ? spin.original_course_fee : ''),
+    'Final Course Fee': String(spin?.final_course_fee != null ? spin.final_course_fee : ''),
+    'Amount Saved': String(spin?.amount_saved != null ? spin.amount_saved : ''),
+    'Coupon/Offer Code': String(spin?.coupon_code || ''),
+  };
+
+  const legacyRow = [
     String(registrationId),
     String(studentName),
     String(email),
     String(phoneNumber),
     String(collegeName),
     String(department),
+    String(courseName),
+    String(semester),
     String(academicYear),
     String(eventName),
     String(eventId),
     String(submittedAt),
     String(registrationStatus),
   ];
+
+  if (!Array.isArray(event?.form?.schema) && !event?.spin_enabled) {
+    return legacyRow;
+  }
+
+  const headers = [
+    ...SHEET_HEADERS,
+    ...(event?.spin_enabled ? EVENT_SPIN_SHEET_HEADERS : []),
+  ];
+
+  for (const field of customFields) {
+    const header = String(field?.label || '').trim();
+    if (header && !headers.includes(header)) headers.push(header);
+  }
+
+  return headers.map((header) => {
+    if (coreValues[header] !== undefined) return coreValues[header];
+    const field = customFields.find((item) => String(item?.label || '').trim() === header);
+    const value = findResponseValue(resp, registration, field?.id || header);
+    if (Array.isArray(value)) return value.join(', ');
+    if (value && typeof value === 'object') return JSON.stringify(value);
+    return String(value ?? '');
+  });
 }
 
 /**
@@ -436,7 +703,78 @@ export async function appendRegistrationToSheet(event, registration) {
 
   const { sheets } = await getGoogleClients();
   const spreadsheetId = event.google_sheet_id;
+
+  const customHeaders = Array.isArray(event?.form?.schema)
+    ? event.form.schema.map((field) => String(field?.label || '').trim()).filter(Boolean)
+    : [];
+  const desiredHeaders = [
+    ...SHEET_HEADERS,
+    ...(event?.spin_enabled ? EVENT_SPIN_SHEET_HEADERS : []),
+    ...customHeaders.filter((header) => ![
+      ...SHEET_HEADERS,
+      ...(event?.spin_enabled ? EVENT_SPIN_SHEET_HEADERS : []),
+    ].includes(header)),
+  ];
+
+  const headerRes = await withExponentialBackoff(
+    () =>
+      sheets.spreadsheets.values.get({
+        spreadsheetId,
+        range: `'${SHEET_TAB_NAME}'!A1:ZZ1`,
+      }),
+    { context: 'Read Event Sheet Headers' }
+  );
+
+  const existingHeaders = headerRes?.data?.values?.[0] || [];
+  const updatedHeaders = [...existingHeaders];
+  for (const header of desiredHeaders) {
+    const alreadyPresent = updatedHeaders.some(
+      (existing) => normalizeHeader(existing) === normalizeHeader(header)
+    );
+    if (!alreadyPresent) updatedHeaders.push(header);
+  }
+
+  if (updatedHeaders.length !== existingHeaders.length
+    || updatedHeaders.some((header, index) => normalizeHeader(header) !== normalizeHeader(existingHeaders[index]))) {
+    const lastHeaderLetter = columnLetterForIndex(updatedHeaders.length);
+    await withExponentialBackoff(
+      () =>
+        sheets.spreadsheets.values.update({
+          spreadsheetId,
+          range: `'${SHEET_TAB_NAME}'!A1:${lastHeaderLetter}1`,
+          valueInputOption: 'RAW',
+          requestBody: { values: [updatedHeaders] },
+        }),
+      { context: 'Add Missing Event Sheet Headers' }
+    );
+  }
+
   const rowValues = formatRegistrationRow(event, registration);
+  const rowByHeader = new Map();
+  const standardHeaders = [
+    ...SHEET_HEADERS,
+    ...(event?.spin_enabled ? EVENT_SPIN_SHEET_HEADERS : []),
+  ];
+
+  standardHeaders.forEach((header, index) => {
+    if (rowValues[index] !== undefined) rowByHeader.set(normalizeHeader(header), rowValues[index]);
+  });
+
+  const customFields = Array.isArray(event?.form?.schema) ? event.form.schema : [];
+  customFields.forEach((field) => {
+    const header = String(field?.label || '').trim();
+    if (!header) return;
+    const fieldValue = findResponseValue(registration.responses || {}, registration, field.id || header);
+    if (Array.isArray(fieldValue)) {
+      rowByHeader.set(normalizeHeader(header), fieldValue.join(', '));
+    } else if (fieldValue && typeof fieldValue === 'object') {
+      rowByHeader.set(normalizeHeader(header), JSON.stringify(fieldValue));
+    } else {
+      rowByHeader.set(normalizeHeader(header), String(fieldValue ?? ''));
+    }
+  });
+
+  const alignedRow = updatedHeaders.map((header) => rowByHeader.get(normalizeHeader(header)) ?? '');
   const registrationId = rowValues[0];
 
   const alreadyPresent = await isRegistrationInSheet(sheets, spreadsheetId, registrationId);
@@ -452,11 +790,11 @@ export async function appendRegistrationToSheet(event, registration) {
     () =>
       sheets.spreadsheets.values.append({
         spreadsheetId,
-        range: `'${SHEET_TAB_NAME}'!A:K`,
+        range: `'${SHEET_TAB_NAME}'!A:${columnLetterForIndex(updatedHeaders.length)}`,
         valueInputOption: 'USER_ENTERED',
         insertDataOption: 'INSERT_ROWS',
         requestBody: {
-          values: [rowValues],
+          values: [alignedRow],
         },
       }),
     { context: 'Append Registration Row to Sheet' }
