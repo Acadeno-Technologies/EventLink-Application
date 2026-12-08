@@ -570,7 +570,7 @@ export const WizardSettingsScreen: React.FC = () => {
 
                 {/* Spin & Win Campaign */}
                 <label className={`flex items-center justify-between p-3 rounded-xl border transition-all cursor-pointer ${
-                  wizardDraft.spin_enabled !== false
+                  Boolean(wizardDraft.spin_enabled)
                     ? 'border-amber-300 bg-amber-50/50'
                     : 'border-[#DCE5F0] bg-white hover:bg-slate-50/50'
                 }`}>
@@ -585,7 +585,7 @@ export const WizardSettingsScreen: React.FC = () => {
                   </div>
                   <input
                     type="checkbox"
-                    checked={wizardDraft.spin_enabled !== false}
+                    checked={Boolean(wizardDraft.spin_enabled)}
                     onChange={(e) => updateWizardDraft({ spin_enabled: e.target.checked })}
                     className="w-4 h-4 rounded text-[#1463FF] focus:ring-[#1463FF] cursor-pointer"
                   />

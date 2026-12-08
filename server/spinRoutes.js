@@ -187,10 +187,13 @@ export function registerSpinRoutes(app, prisma) {
 
       const eventId = isValidUUID(req.query.event_id) ? req.query.event_id : null;
       const courseId = isValidUUID(req.query.course_id) ? req.query.course_id : null;
-      const options = await resolveEligibleOptions(prisma, { eventId, courseId });
+      const [options, eventRow] = await Promise.all([
+        resolveEligibleOptions(prisma, { eventId, courseId }),
+        eventId ? prisma.event.findUnique({ where: { id: eventId }, select: { spin_enabled: true } }) : Promise.resolve(null),
+      ]);
 
       res.json({
-        isEnabled: config ? Boolean(config.is_enabled) : true,
+        isEnabled: Boolean((config ? config.is_enabled : true) && (eventRow ? eventRow.spin_enabled !== false : true)),
         courses: courses.map(mapCourse),
         options: options.map((o) => ({
           id: o.id,

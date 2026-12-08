@@ -351,7 +351,7 @@ async function upsertEvent(event) {
       max_registrations: maxRegistrations,
       require_payment: !!event.settings?.require_payment,
       payment_amount: event.settings?.require_payment ? event.settings.payment_amount ?? 499 : null,
-      spin_enabled: event.spin_enabled !== undefined ? Boolean(event.spin_enabled) : (existingEvent?.spin_enabled ?? true),
+      spin_enabled: event.spin_enabled !== undefined ? Boolean(event.spin_enabled) : (existingEvent?.spin_enabled ?? false),
       after_registration: ['ticket', 'message', 'redirect'].includes(event.settings?.after_registration)
         ? event.settings.after_registration
         : (existingEvent?.after_registration || 'ticket'),
@@ -384,7 +384,7 @@ async function upsertEvent(event) {
       max_registrations: maxRegistrations,
       require_payment: !!event.settings?.require_payment,
       payment_amount: event.settings?.require_payment ? event.settings.payment_amount ?? 499 : null,
-      spin_enabled: event.spin_enabled !== undefined ? Boolean(event.spin_enabled) : true,
+      spin_enabled: event.spin_enabled !== undefined ? Boolean(event.spin_enabled) : false,
       after_registration: ['ticket', 'message', 'redirect'].includes(event.settings?.after_registration)
         ? event.settings.after_registration
         : 'ticket',

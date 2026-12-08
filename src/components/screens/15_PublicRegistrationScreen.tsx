@@ -43,7 +43,7 @@ export const PublicRegistrationScreen: React.FC = () => {
     const eventIdForConfig = selectedEvent?.id;
     fetchPublicSpinConfigRemote(eventIdForConfig).then(({ data }) => {
       if (!active || !data) return;
-      const eventSpinAllowed = selectedEvent?.spin_enabled !== false;
+      const eventSpinAllowed = Boolean(selectedEvent?.spin_enabled);
       setSpinCampaignEnabled(Boolean(data.isEnabled && eventSpinAllowed));
     }).catch(() => {});
     return () => { active = false; };

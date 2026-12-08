@@ -319,6 +319,7 @@ export const EventProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       start_time: '',
       end_time: '',
       status: 'draft',
+      spin_enabled: false,
       form_schema: [
         { id: 'f_name', type: 'text', label: 'Full Name', required: true, order: 1 },
         { id: 'f_email', type: 'email', label: 'Email Address', required: true, order: 2 },
@@ -738,6 +739,7 @@ export const EventProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       created_by: currentUser?.id || 'd79ebd86-73b7-4f55-9108-cdda19919cf0',
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
+      spin_enabled: false,
       form_schema: [
         { id: 'f_name', type: 'text', label: 'Full Name', required: true, order: 1, section: 'Personal Info' },
         { id: 'f_email', type: 'email', label: 'Email Address', required: true, order: 2, section: 'Personal Info' },
@@ -823,6 +825,7 @@ export const EventProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       created_at: wizardDraft.created_at || new Date().toISOString(),
       updated_at: new Date().toISOString(),
       views_count: wizardDraft.views_count || 0,
+      spin_enabled: Boolean(wizardDraft.spin_enabled),
       form_schema: wizardDraft.form_schema || [],
       theme: wizardDraft.theme || themePresets.workshop,
       settings: wizardDraft.settings || {
@@ -895,6 +898,7 @@ export const EventProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       created_at: wizardDraft.created_at || new Date().toISOString(),
       updated_at: new Date().toISOString(),
       views_count: wizardDraft.views_count || 1,
+      spin_enabled: Boolean(wizardDraft.spin_enabled),
       form_schema: wizardDraft.form_schema || [],
       theme: {
         ...(wizardDraft.theme || themePresets.workshop),
