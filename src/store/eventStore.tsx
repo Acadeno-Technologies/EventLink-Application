@@ -399,14 +399,14 @@ export const EventProvider: React.FC<{ children: ReactNode }> = ({ children }) =
           const remoteEvents = evtsRes.data;
           const hasUrlEvent = urlParams && (eventSlugParam || titleParam || urlParams.get('d') || urlParams.get('data'));
           
-          let merged = remoteEvents.map(remote => {
+          let merged: Event[] = remoteEvents.map((remote): Event => {
             const localMatch = events.find(l => l.id === remote.id || matchesEvent(l, remote.slug) || matchesEvent(l, remote.name));
             if (localMatch && localMatch.banner_url && !remote.banner_url) {
               return {
                 ...remote,
                 banner_url: localMatch.banner_url,
                 theme: {
-                  ...(remote.theme || {}),
+                  ...remote.theme,
                   banner_url: localMatch.banner_url
                 }
               };

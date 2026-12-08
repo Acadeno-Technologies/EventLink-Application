@@ -96,10 +96,7 @@ export const WizardBasicInfoScreen: React.FC = () => {
     setTimeout(() => setSavedNotice(false), 2000);
   };
 
-  const isFormValid = Boolean(
-    wizardDraft.name?.trim() && 
-    wizardDraft.venue?.trim()
-  );
+  const isFormValid = Boolean(wizardDraft.name?.trim());
 
   const handleNext = () => {
     if (!isFormValid) return;
@@ -118,7 +115,7 @@ export const WizardBasicInfoScreen: React.FC = () => {
               Create Event — Step 1: Basic Info
             </h1>
             <p className="text-xs sm:text-[12.5px] text-slate-500 font-medium mt-0.5">
-              Enter key details: event name, schedule, venue location, and banner image.
+              Enter key details: event name, schedule, optional venue or meeting link, and banner image.
             </p>
           </div>
 
@@ -330,18 +327,17 @@ export const WizardBasicInfoScreen: React.FC = () => {
 
           </div>
 
-          {/* Row 4: Venue / Physical Address or Meet Link (Full Width) */}
+          {/* Row 4: Venue / Physical Address or Meet Link (Optional) */}
           <div>
             <label className="text-[11.5px] font-bold text-[#071A33] mb-1 flex items-center gap-1.5">
               <MapPin className="w-3.5 h-3.5 text-[#1463FF]" />
               <span>Venue / Physical Address or Meet Link</span>
-              <span className="text-[#E5484D] font-bold">*</span>
+              <span className="text-[10.5px] text-slate-400 font-semibold">(Optional)</span>
             </label>
             <div className="relative">
               <MapPin className="w-3.5 h-3.5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
-                required
                 value={wizardDraft.venue || ''}
                 onChange={(e) => handleVenueChange(e.target.value)}
                 onBlur={handleBlur}
@@ -470,7 +466,7 @@ export const WizardBasicInfoScreen: React.FC = () => {
             <div className="w-4 h-4 rounded-full bg-amber-100 flex items-center justify-center shrink-0">
               <AlertCircle className="w-3 h-3 text-amber-600" />
             </div>
-            <span>Please specify the <strong>Event Name</strong> and <strong>Venue</strong> to proceed to Form Builder. Date and Time are optional.</span>
+            <span>Please specify the <strong>Event Name</strong> to proceed to Form Builder. Date, time, and venue/platform are optional.</span>
           </div>
 
           {/* Compact Wizard Footer Actions */}

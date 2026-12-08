@@ -52,7 +52,6 @@ export const WizardPreviewPublishScreen: React.FC = () => {
     { id: 'f_phone', type: 'phone', label: 'Mobile Number', placeholder: 'Enter Mobile Number', required: true },
   ];
 
-  const hasBasicInfo = Boolean(wizardDraft.name && wizardDraft.venue);
   const isReadyToPublish = true;
 
   const currentBanner = wizardDraft.banner_url || wizardDraft.theme?.banner_url || 'https://images.unsplash.com/photo-1540575467063-178a50c2df87?w=800';
