@@ -181,7 +181,7 @@ function mapEvent(row, syncStats) {
   return {
     id: row.id,
     org_id: row.org_id,
-    name: row.name,
+    name: row.name ?? '',
     slug: row.slug,
     short_description: row.short_description || '',
     banner_url: row.banner_url || row.theme?.banner_url || '',
@@ -272,7 +272,7 @@ function mapUser(row) {
   return {
     id: row.id,
     org_id: row.org_id,
-    name: row.name,
+    name: row.name ?? '',
     email: row.email,
     role: row.role,
     status: row.status,
@@ -309,7 +309,7 @@ async function upsertEvent(event) {
       : (event.registration_status || existingEvent?.registration_status || 'open'));
   const bannerUrl = event.banner_url || event.theme?.banner_url || null;
   const venue = event.venue || 'Virtual / Online';
-  const eventName = event.name || event.event_name || 'Untitled Event';
+  const eventName = String(event.name ?? event.event_name ?? '').trim();
   const description = event.short_description ?? event.description ?? '';
 
   const rawStartDate = dateOnly(event.start_date || event.event_date);

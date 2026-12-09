@@ -503,49 +503,53 @@ export const PublicRegistrationScreen: React.FC = () => {
           >
             <img 
               src={evt.banner_url || evt.theme?.banner_url} 
-              alt={evt.name} 
+              alt={evt.name || 'Event cover'} 
               className="block w-full h-auto max-h-[420px] object-cover transition-all"
               loading="eager"
             />
           </div>
         )}
 
-        {/* Event Header Banner */}
-        <div 
-          className="p-6 sm:p-8 text-white relative overflow-hidden"
-          style={{ backgroundColor: theme.colors.primary }}
-        >
-          {/* Subtle background glow */}
-          <div className="absolute -right-10 -bottom-10 w-40 h-40 bg-white/10 rounded-full blur-2xl" />
+        {/* Event Header Banner — only shown when Event Name is provided */}
+        {Boolean(evt.name && evt.name.trim()) && (
+          <div 
+            className="p-6 sm:p-8 text-white relative overflow-hidden"
+            style={{ backgroundColor: theme.colors.primary }}
+          >
+            {/* Subtle background glow */}
+            <div className="absolute -right-10 -bottom-10 w-40 h-40 bg-white/10 rounded-full blur-2xl" />
 
-          <h1 className="text-2xl sm:text-3xl font-extrabold leading-tight tracking-tight mb-3 font-display">
-            {evt.name}
-          </h1>
+            <h1 className="text-2xl sm:text-3xl font-extrabold leading-tight tracking-tight mb-3 font-display">
+              {evt.name}
+            </h1>
 
-          <div className="space-y-1.5 text-xs text-white/90">
-            {(evt.start_date || evt.start_time) && (
-              <div className="flex items-center gap-2">
-                <Calendar className="w-4 h-4 shrink-0 text-white/80" />
-                <span className="font-medium">
-                  {[
-                    evt.start_date || null,
-                    evt.start_time ? `${evt.start_time}${evt.end_time ? ` - ${evt.end_time}` : ''}` : null,
-                  ].filter(Boolean).join(' • ')}
-                </span>
-              </div>
-            )}
-            <a
-              href="https://share.google/DUvnFnW6buz6xdoAZ"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-2 hover:underline hover:text-white transition-all cursor-pointer group"
-              title="Click to view location on Google Maps"
-            >
-              <MapPin className="w-4 h-4 shrink-0 text-white/80 group-hover:text-white" />
-              <span className="font-medium underline decoration-white/40 group-hover:decoration-white">{evt.venue}</span>
-            </a>
+            <div className="space-y-1.5 text-xs text-white/90">
+              {(evt.start_date || evt.start_time) && (
+                <div className="flex items-center gap-2">
+                  <Calendar className="w-4 h-4 shrink-0 text-white/80" />
+                  <span className="font-medium">
+                    {[
+                      evt.start_date || null,
+                      evt.start_time ? `${evt.start_time}${evt.end_time ? ` - ${evt.end_time}` : ''}` : null,
+                    ].filter(Boolean).join(' • ')}
+                  </span>
+                </div>
+              )}
+              {Boolean(evt.venue && evt.venue.trim()) && (
+                <a
+                  href="https://share.google/DUvnFnW6buz6xdoAZ"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center gap-2 hover:underline hover:text-white transition-all cursor-pointer group"
+                  title="Click to view location on Google Maps"
+                >
+                  <MapPin className="w-4 h-4 shrink-0 text-white/80 group-hover:text-white" />
+                  <span className="font-medium underline decoration-white/40 group-hover:decoration-white">{evt.venue}</span>
+                </a>
+              )}
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Form Body */}
         <div className="p-6 sm:p-8">

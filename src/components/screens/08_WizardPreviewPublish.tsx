@@ -364,37 +364,41 @@ export const WizardPreviewPublishScreen: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Event Information Hero */}
-                  <div 
-                    className="px-3.5 py-2.5 text-white relative transition-colors duration-300"
-                    style={{ backgroundColor: theme.colors.primary || '#1463FF' }}
-                  >
-                    <div className="text-[9.5px] font-bold uppercase tracking-wider px-2 py-0.5 bg-white/20 rounded inline-block mb-1">
-                      {wizardDraft.theme?.template || 'WORKSHOP'}
-                    </div>
+                  {/* Event Information Hero — only shown when Event Name is provided */}
+                  {Boolean(wizardDraft.name && wizardDraft.name.trim()) && (
+                    <div 
+                      className="px-3.5 py-2.5 text-white relative transition-colors duration-300"
+                      style={{ backgroundColor: theme.colors.primary || '#1463FF' }}
+                    >
+                      <div className="text-[9.5px] font-bold uppercase tracking-wider px-2 py-0.5 bg-white/20 rounded inline-block mb-1">
+                        {wizardDraft.theme?.template || 'WORKSHOP'}
+                      </div>
 
-                    <h4 className="text-sm font-extrabold leading-tight mb-1 truncate">
-                      {wizardDraft.name || 'ACADENO Event'}
-                    </h4>
-                    
-                    <div className="space-y-0.5 text-white/90 text-[11px] font-medium">
-                      {(wizardDraft.start_date || wizardDraft.start_time) && (
-                        <div className="flex items-center gap-1.5">
-                          <Calendar className="w-3 h-3 shrink-0" />
-                          <span className="truncate">
-                            {[
-                              wizardDraft.start_date || null,
-                              wizardDraft.start_time ? `${wizardDraft.start_time}${wizardDraft.end_time ? ` - ${wizardDraft.end_time}` : ''}` : null,
-                            ].filter(Boolean).join(' | ')}
-                          </span>
-                        </div>
-                      )}
-                      <div className="flex items-center gap-1.5">
-                        <MapPin className="w-3 h-3 shrink-0" />
-                        <span className="truncate">{wizardDraft.venue || 'ACADENO Conference Hall'}</span>
+                      <h4 className="text-sm font-extrabold leading-tight mb-1 truncate">
+                        {wizardDraft.name}
+                      </h4>
+                      
+                      <div className="space-y-0.5 text-white/90 text-[11px] font-medium">
+                        {(wizardDraft.start_date || wizardDraft.start_time) && (
+                          <div className="flex items-center gap-1.5">
+                            <Calendar className="w-3 h-3 shrink-0" />
+                            <span className="truncate">
+                              {[
+                                wizardDraft.start_date || null,
+                                wizardDraft.start_time ? `${wizardDraft.start_time}${wizardDraft.end_time ? ` - ${wizardDraft.end_time}` : ''}` : null,
+                              ].filter(Boolean).join(' | ')}
+                            </span>
+                          </div>
+                        )}
+                        {Boolean(wizardDraft.venue && wizardDraft.venue.trim()) && (
+                          <div className="flex items-center gap-1.5">
+                            <MapPin className="w-3 h-3 shrink-0" />
+                            <span className="truncate">{wizardDraft.venue}</span>
+                          </div>
+                        )}
                       </div>
                     </div>
-                  </div>
+                  )}
 
                   {/* Seats Reserved Bar (only shown when a seat limit is configured) */}
                   {wizardDraft.settings?.max_registrations != null && wizardDraft.settings.max_registrations > 0 && (

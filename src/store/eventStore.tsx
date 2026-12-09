@@ -811,7 +811,7 @@ export const EventProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     const finalized: Event = {
       id: draftId,
       org_id: organization.id,
-      name: wizardDraft.name || 'Untitled Event (Draft)',
+      name: wizardDraft.name?.trim() || '',
       slug: cleanSlug,
       short_description: wizardDraft.short_description || '',
       banner_url: wizardDraft.banner_url || 'https://images.unsplash.com/photo-1540575467063-178a50c2df87?w=1200&auto=format&fit=crop&q=80',
@@ -883,7 +883,7 @@ export const EventProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     const publishedEvent: Event = {
       id: draftId,
       org_id: organization.id,
-      name: wizardDraft.name || 'New Published Event',
+      name: wizardDraft.name?.trim() || '',
       slug: cleanSlug,
       short_description: wizardDraft.short_description || '',
       banner_url: wizardDraft.banner_url || 'https://images.unsplash.com/photo-1540575467063-178a50c2df87?w=1200&auto=format&fit=crop&q=80',
@@ -952,7 +952,7 @@ export const EventProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       console.error('[Neon Sync Error - Publish]:', error);
       showToast(`⚠️ Neon save failed: ${error.message || 'Database error'}. Saved to local cache.`);
     } else {
-      showToast(`🎉 "${publishedEvent.name}" is published and saved to Neon.`);
+      showToast(publishedEvent.name ? `🎉 "${publishedEvent.name}" is published and saved to Neon.` : '🎉 Event is published and saved to Neon.');
     }
     
     return savedRemote || publishedEvent;

@@ -10,9 +10,7 @@ import {
   ArrowRight, 
   FileText, 
   Upload, 
-  AlertCircle, 
   Trash2, 
-  ChevronDown, 
   Loader2, 
   Link2
 } from 'lucide-react';
@@ -96,10 +94,7 @@ export const WizardBasicInfoScreen: React.FC = () => {
     setTimeout(() => setSavedNotice(false), 2000);
   };
 
-  const isFormValid = Boolean(wizardDraft.name?.trim());
-
   const handleNext = () => {
-    if (!isFormValid) return;
     setWizardStep(2);
     setScreen('05_create_form');
   };
@@ -171,13 +166,12 @@ export const WizardBasicInfoScreen: React.FC = () => {
               <label className="text-[11.5px] font-bold text-[#071A33] mb-1 flex items-center gap-1.5">
                 <CalendarDays className="w-3.5 h-3.5 text-[#1463FF]" />
                 <span>Event Name</span>
-                <span className="text-[#E5484D] font-bold">*</span>
+                <span className="text-[10.5px] text-slate-400 font-semibold">(Optional)</span>
               </label>
               <div className="relative">
                 <Calendar className="w-3.5 h-3.5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
-                  required
                   value={wizardDraft.name || ''}
                   onChange={(e) => handleNameChange(e.target.value)}
                   onBlur={handleBlur}
@@ -461,14 +455,6 @@ export const WizardBasicInfoScreen: React.FC = () => {
 
           </div>
 
-          {/* Compact Validation Notice Banner */}
-          <div className="p-2.5 px-3.5 bg-[#FFFBEB] border border-[#FDE68A] rounded-xl text-[#B45309] text-[11.5px] font-medium flex items-center gap-2 animate-fade-in">
-            <div className="w-4 h-4 rounded-full bg-amber-100 flex items-center justify-center shrink-0">
-              <AlertCircle className="w-3 h-3 text-amber-600" />
-            </div>
-            <span>Please specify the <strong>Event Name</strong> to proceed to Form Builder. Date, time, and venue/platform are optional.</span>
-          </div>
-
           {/* Compact Wizard Footer Actions */}
           <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-3">
             <button
@@ -483,8 +469,7 @@ export const WizardBasicInfoScreen: React.FC = () => {
             <button
               type="button"
               onClick={handleNext}
-              disabled={!isFormValid}
-              className="h-10 px-5 rounded-xl bg-[#1463FF] hover:bg-[#0E4ED8] disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold shadow-[0_3px_12px_rgba(20,99,255,0.25)] transition-all flex items-center gap-2 cursor-pointer"
+              className="h-10 px-5 rounded-xl bg-[#1463FF] hover:bg-[#0E4ED8] text-white text-xs font-bold shadow-[0_3px_12px_rgba(20,99,255,0.25)] transition-all flex items-center gap-2 cursor-pointer"
             >
               <span>Next: Form Builder</span>
               <ArrowRight className="w-3.5 h-3.5" />
